@@ -1,0 +1,175 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { webcrypto } = require("node:crypto");
+const foodGroups = require("../food-groups.js");
+const appSource = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8").replace(/\ninit\(\);\s*$/, "");
+function harness() {
+  const nodes = new Map(), events = [], storage = new Map(), downloads = [], listeners = new Map();
+  const makeNode = () => ({
+    value: "", textContent: "", innerHTML: "", dataset: {}, files: [], children: [], listeners: new Map(),
+    classList: { add() {}, remove() {}, toggle() {} }, style: { setProperty() {} },
+    appendChild(child) { this.children.push(child); }, setAttribute() {}, removeAttribute() {}, reset() {}, focus() {},
+    addEventListener(name, handler) { this.listeners.set(name, handler); }
+  });
+  const document = { querySelector(selector) { if (!nodes.has(selector)) nodes.set(selector, makeNode()); return nodes.get(selector); }, querySelectorAll() { return []; }, createElement: makeNode };
+  const context = {
+    document, window: { KindeeEntryMode: "food", KindeeFoodGroups: foodGroups,
+      localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) },
+      dispatchEvent(event) { events.push(event); (listeners.get(event.type) || []).forEach((handler) => handler(event)); },
+      addEventListener(name, handler) { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(handler); }, scrollTo() {}
+    },
+    CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
+    crypto: webcrypto, console, Date, Map, Set, setTimeout, clearTimeout, URL,
+    history: { replaceState() {} }, location: { hash: "#record" }
+  };
+  vm.createContext(context); vm.runInContext(appSource, context, { filename: "app.js" });
+  context.downloadBlob = (name, content, type) => downloads.push({ name, content, type }); context.showToast = () => {};
+  return { context, nodes, events, downloads, storage, setEntries(entries) { context.seed = entries; vm.runInContext("state.entries = seed", context); } };
+}
+const plain = (value) => JSON.parse(JSON.stringify(value));
+const legacy = (groups = { protein: 1, dairy: 1, starch: 1, veg: 2 }) => ({ id: "legacy", name: "ข้าวและนม", groups, flags: {}, note: "บันทึกเดิม", photo: "data:image/jpeg;base64,/9j/", createdAt: "2026-11-25T10:00:00Z" });
+const day = (entry, water = 0) => ({ water, meals: { breakfast: [entry], lunch: [], dinner: [], snack: [] } });
+const deferred = () => { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; };
+const sampleLabel = () => ({ product_name: "นมตัวอย่าง", brand: "", raw_text: "โปรตีน 8 กรัม\nไขมัน อ่านไม่ออก", serving_size_text: "1 กล่อง", nutrition_basis: "per_serving", energy_kcal: 120, protein_g: 8, fat_g: null, sugars_g: 0, unreadable_fields: ["fat_g"], consumed_quantity: null, consumed_unit: "serving", user_confirmed: true, overall_confidence: "medium" });
+
+test("profile patches preserve identity and measuring cup setting without exposing mutable state", () => {
+  const h = harness();
+  h.context.populateSettings = () => {}; h.context.updateHeaderGreeting = () => {};
+  h.context.window.KindeeApp.updateProfile({ name: "เด็กทดสอบ", age: 9, sex: "female", waterCupMl: 250 });
+  const result = h.context.window.KindeeApp.updateProfile({ grade: "ป.4" });
+  assert.equal(result.name, "เด็กทดสอบ"); assert.equal(result.age, 9); assert.equal(result.sex, "female");
+  assert.equal(result.waterCupMl, 250); result.age = 17;
+  assert.equal(h.context.window.KindeeApp.getSnapshot().profile.age, 9);
+  assert.equal(h.context.normalizeProfile({ waterCupMl: "" }).waterCupMl, 200);
+  assert.equal(h.context.normalizeProfile({ waterCupMl: 4000 }).waterCupMl, 200);
+});
+
+test("demo data never overwrites an existing meal or water log and remains marked through normalization", async () => {
+  const h = harness();
+  h.context.lastSevenDates = () => ["2026-11-25", "2026-11-26", "2026-11-27"];
+  h.context.askConfirm = async () => true;
+  h.context.renderDashboard = () => {}; h.context.renderHistory = () => {}; h.context.switchRoute = () => {};
+  h.setEntries({ "2026-11-25": day(legacy()), "2026-11-26": { water: 3, meals: {} } });
+  await h.context.addDemoData();
+  const first = h.context.window.KindeeApp.getSnapshot();
+  assert.equal(first.entries["2026-11-25"].meals.breakfast[0].id, "legacy");
+  assert.equal(first.entries["2026-11-26"].water, 3);
+  assert.equal(first.entries["2026-11-26"].meals.breakfast.length, 0);
+  assert.ok(Object.values(first.entries["2026-11-27"].meals).flat().every((entry) => entry.isDemo));
+  await h.context.addDemoData();
+  assert.deepEqual(plain(h.context.window.KindeeApp.getSnapshot().entries), plain(first.entries));
+});
+
+test("legacy milk migrates to protein once, never to fat, retaining history and maximum old totals", () => {
+  const { context } = harness();
+  const migrated = context.normalizeEntry(legacy());
+  assert.equal(migrated.groups.protein, 2); assert.equal(migrated.dairyPortions, 1); assert.equal(migrated.groups.fat, 0);
+  assert.equal(Object.hasOwn(migrated.groups, "dairy"), false);
+  assert.equal(migrated.photo, legacy().photo); assert.equal(migrated.note, "บันทึกเดิม");
+  assert.deepEqual(plain(context.normalizeEntry(plain(migrated))), plain(migrated));
+  assert.equal(context.normalizeEntry(legacy({ protein: 6, dairy: 6 })).groups.protein, 12);
+  assert.equal(context.normalizeEntry({ groups: { protein: 2, dairy: 1, fat: 0 }, dairyPortions: 1 }).groups.protein, 2);
+});
+
+test("label text and nullable nutrients survive entry serialization without creating food groups", () => {
+  const { context } = harness();
+  const input = { schemaVersion: 3, mode: "label", name: "นม", groups: { protein: 10, fat: 5 }, label: sampleLabel() };
+  const entry = context.normalizeEntry(input);
+  assert.equal(entry.label.raw_text, sampleLabel().raw_text); assert.equal(entry.label.fat_g, null); assert.equal(entry.label.sugars_g, 0);
+  assert.equal(entry.label.consumed_quantity, null); assert.equal(entry.label.protein_g, 8);
+  assert.deepEqual(plain(entry.groups), { protein: 0, starch: 0, veg: 0, fruit: 0, fat: 0 });
+  assert.equal(entry.ai, null);
+  assert.deepEqual(plain(context.normalizeEntry(plain(entry)).label), plain(entry.label));
+  const invalid = context.normalizeLabel({ ...sampleLabel(), protein_g: "", energy_kcal: -10, consumed_quantity: "" });
+  assert.equal(invalid.protein_g, null); assert.equal(invalid.energy_kcal, null); assert.equal(invalid.consumed_quantity, null);
+});
+
+test("manual quantities, optional grams, sources and unknown nutrients survive save/import normalization", () => {
+  const { context } = harness();
+  const items = [{ id: "egg-1", catalogId: "boiled-egg", name: "ไข่ต้ม", quantity: 2, unit: "ฟอง", groups: { protein: 1 }, groupKeys: ["protein"], group: "protein", grams: null, grams_per_unit: null, nutrition: null, source: "catalog" }];
+  const entry = context.normalizeEntry({ schemaVersion: 3, mode: "manual", name: "ไข่ต้ม 2 ฟอง", groups: { protein: 2 }, manualItems: items });
+  assert.equal(entry.manualItems[0].quantity, 2); assert.equal(entry.manualItems[0].unit, "ฟอง"); assert.equal(entry.manualItems[0].nutrition, null); assert.equal(entry.manualItems[0].grams, null);
+  assert.deepEqual(plain(context.normalizeEntry(plain(entry)).manualItems), plain(entry.manualItems));
+  const referenced = context.normalizeManualItems([{ ...items[0], grams: 100, grams_per_unit: 50, grams_source: "user", nutrition: { energy_kcal: 150, protein_g: 12, fat_g: null }, source_url: "https://example.org/reference", source_label: "Reference fixture" }])[0];
+  assert.equal(referenced.nutrition.fat_g, null); assert.equal(referenced.grams_source, "user"); assert.equal(referenced.nutrition.protein_g, 12);
+  assert.equal(context.normalizeManualItems([{ ...items[0], source_url: "javascript:alert(1)" }])[0].source_url, "");
+});
+
+test("AI visible area percentages and uncertain grams survive migration", () => {
+  const { context } = harness();
+  const normalized = context.normalizeAiMetadata({ assisted: true, schemaVersion: 3, userConfirmed: true, confidence: "medium", items: ["ข้าว"], groups: { starch: 1 }, visibleItems: [{ name: "ข้าว", group: "starch", estimatedGrams: null, visibleAreaPercent: 75, portion: 1, confidence: "medium" }], visualProportions: { starch: 75, protein: 25, fat: null }, proportionBasis: "visible_food_area", fatStatus: "uncertain" });
+  assert.equal(normalized.visibleItems[0].estimatedGrams, null); assert.equal(normalized.visibleItems[0].visibleAreaPercent, 75);
+  assert.equal(normalized.visualProportions.fat, null); assert.equal(normalized.proportionBasis, "visible_food_area");
+});
+
+test("CSV and JSON keep all three record types; milk aggregates only once", () => {
+  const h = harness();
+  h.setEntries({ "2026-11-25": { water: 2, meals: { breakfast: [legacy()], lunch: [{ mode: "label", name: "ฉลาก", label: sampleLabel() }], snack: [{ mode: "manual", name: "อาหารพิเศษ", manualItems: [{ name: "อาหารพิเศษ", quantity: 1, unit: "จาน" }] }] } } });
+  const summary = h.context.aggregateDay("2026-11-25"); assert.equal(summary.totals.protein, 2); assert.equal(summary.totals.dairy, 1);
+  h.context.exportJson();
+  const backup = JSON.parse(h.downloads[0].content); assert.equal(backup.version, 3);
+  const roundtrip = h.context.normalizeDay(backup.entries["2026-11-25"]);
+  assert.equal(roundtrip.meals.lunch[0].label.energy_kcal, 120); assert.equal(roundtrip.meals.snack[0].manualItems[0].quantity, 1);
+  h.context.exportCsv();
+  const csv = h.downloads[1].content; assert.match(csv, /label_json,manual_items_json/); assert.match(csv, /นมตัวอย่าง/); assert.match(csv, /อาหารพิเศษ/);
+});
+
+test("fat quantities do not create a score incentive", () => {
+  const h = harness(); h.setEntries({ "2026-11-25": day(legacy(), 2) });
+  const before = h.context.calculateScore("2026-11-25").score;
+  vm.runInContext('state.entries["2026-11-25"].meals.breakfast[0].groups.fat = 12', h.context);
+  assert.equal(h.context.calculateScore("2026-11-25").score, before);
+});
+
+test("snapshot copies state and profile age/sex persist with data-changed events", () => {
+  const h = harness();
+  h.nodes.get("#profileName").value = "เด็กหนึ่ง"; h.nodes.get("#profileAge").value = "10"; h.nodes.get("#profileSex").value = "female";
+  h.context.saveProfile({ preventDefault() {} });
+  const snapshot = h.context.window.KindeeApp.getSnapshot(); assert.equal(snapshot.profile.age, 10); assert.equal(snapshot.profile.sex, "female");
+  snapshot.profile.age = 18; assert.equal(h.context.window.KindeeApp.getSnapshot().profile.age, 10);
+  assert.ok(h.events.some((event) => event.type === "kindee:data-changed"));
+  assert.equal(JSON.parse(h.storage.get("kindee:profile:v1")).age, 10);
+});
+
+test("high resolution analysis stays in memory and only the thumbnail is stored in an entry", async () => {
+  const h = harness();
+  h.context.preparePhoto = async () => ({ analysis: "data:image/jpeg;base64,YW5hbHlzaXM=", thumbnail: "data:image/jpeg;base64,dGh1bWI=" });
+  h.nodes.get("#aiMeta").value = "old"; h.context.window.KindeeApp.setLabelDraft(sampleLabel());
+  assert.equal(await h.context.window.KindeeApp.setPhotoFile({ type: "image/jpeg" }), true);
+  assert.equal(h.context.window.KindeeApp.getPhotoForAnalysis(), "data:image/jpeg;base64,YW5hbHlzaXM=");
+  assert.equal(vm.runInContext("state.currentPhoto", h.context), "data:image/jpeg;base64,dGh1bWI=");
+  assert.equal(h.nodes.get("#aiMeta").value, ""); assert.equal(h.context.window.KindeeApp.getLabelDraft(), null);
+  h.context.removeCurrentPhoto(); assert.equal(h.context.window.KindeeApp.getPhotoForAnalysis(), "");
+});
+
+test("slow photo loads cannot overwrite a newer image or a mode change", async () => {
+  const h = harness(), first = deferred();
+  let call = 0;
+  h.context.preparePhoto = () => ++call === 1 ? first.promise : Promise.resolve({ analysis: "data:image/jpeg;base64,bmV3", thumbnail: "data:image/jpeg;base64,bmV3" });
+  const old = h.context.window.KindeeApp.setPhotoFile({ type: "image/jpeg" });
+  assert.equal(await h.context.window.KindeeApp.setPhotoFile({ type: "image/jpeg" }), true);
+  first.resolve({ analysis: "data:image/jpeg;base64,b2xk", thumbnail: "data:image/jpeg;base64,b2xk" });
+  assert.equal(await old, false); assert.equal(h.context.window.KindeeApp.getPhotoForAnalysis(), "data:image/jpeg;base64,bmV3");
+  const pending = deferred(); h.context.preparePhoto = () => pending.promise;
+  const crossMode = h.context.window.KindeeApp.setPhotoFile({ type: "image/jpeg" }); h.context.window.KindeeEntryMode = "label";
+  pending.resolve({ analysis: "data:image/jpeg;base64,b2xk", thumbnail: "data:image/jpeg;base64,b2xk" });
+  assert.equal(await crossMode, false);
+});
+
+test("failed imageBitmap decoding falls back to standard image decoding for iOS-like browsers", async () => {
+  const h = harness(); let revoked = false;
+  h.context.window.createImageBitmap = async () => { throw new Error("Unsupported decoder"); };
+  h.context.URL = { createObjectURL() { return "blob:test"; }, revokeObjectURL() { revoked = true; } };
+  h.context.Image = class { set src(value) { this.width = 400; this.height = 300; Promise.resolve().then(() => this.onload()); } };
+  const image = await h.context.fileToImage({ type: "image/jpeg" }); assert.equal(image.width, 400); assert.equal(revoked, true);
+});
+
+test("food-group mass helper does not convert unknown mass into measured zero and rounds to100", () => {
+  const result = foodGroups.calculateProportions([{ group: "protein", grams: 1 }, { group: "veg", grams: 1 }, { group: "starch", grams: 1 }, { group: "fat", grams: null }]);
+  assert.equal(result.groups.reduce((sum, row) => sum + row.percent, 0), 100); assert.equal(result.unknownCount, 1);
+  assert.equal(foodGroups.calculateProportions([{ group: "fruit", grams: null }]).hasData, false);
+});

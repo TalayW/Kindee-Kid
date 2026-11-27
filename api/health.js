@@ -7,6 +7,7 @@ module.exports = function handler(req, res) {
   res.end(JSON.stringify({
     ok: true,
     aiConfigured: Boolean(process.env.OPENAI_API_KEY),
-    model: process.env.OPENAI_MODEL || "gpt-5.6-terra"
+    model: process.env.OPENAI_MODEL || "gpt-5.4-mini",
+    modes: ["food", "label"]
   }));
 };

@@ -1,0 +1,40 @@
+.kd-rewards {
+  margin-top: 1.2rem;
+  padding: clamp(1.1rem, 3vw, 1.75rem);
+  color: #173f32;
+  background: #fff;
+  border: 1px solid #d8e9df;
+  border-radius: 24px;
+  box-shadow: 0 8px 24px rgba(27, 74, 48, .035);
+}
+.kd-rewards-heading { display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
+.kd-rewards-kicker { color: #44705c; font-size: .83rem; margin: 0 0 .25rem; font-weight: 600; }
+.kd-rewards-heading h3 { margin: 0; font-size: clamp(1.15rem, 3vw, 1.45rem); line-height: 1.4; }
+.kd-rewards-star { font-size: 2.1rem; background: #fff6d7; padding: .3rem .5rem; border-radius: 18px; }
+.kd-rewards-praise { margin: 1rem 0; line-height: 1.7; padding: .8rem 1rem; background: #edf8f0; border-radius: 14px; }
+.kd-rewards-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; text-align: center; }
+.kd-rewards-stats > div { padding: .8rem .4rem; border: 1px solid #e5eee8; border-radius: 14px; }
+.kd-rewards-stats strong { display: block; color: #136b49; font-size: clamp(1.4rem, 4vw, 1.8rem); }
+.kd-rewards-stats span { font-size: .8rem; display: block; line-height: 1.5; }
+.kd-rewards-level { display: flex; justify-content: space-between; gap: .6rem 1rem; flex-wrap: wrap; margin: 1rem 0; font-size: .88rem; }
+.kd-rewards-level span { color: #537064; }
+.kd-badge-grid { list-style: none; padding: 0; margin: 1rem 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; }
+.kd-badge { display: flex; flex-direction: column; gap: .3rem; align-items: center; text-align: center; padding: .8rem .65rem; border: 1px dashed #cbd9d0; background: #f6f8f6; border-radius: 16px; }
+.kd-badge.is-earned { background: #fffbed; border: 1px solid #e6d395; }
+.kd-badge-icon { font-size: 1.8rem; line-height: 1.4; }
+.kd-badge:not(.is-earned) .kd-badge-icon { filter: grayscale(.8); opacity: .68; }
+.kd-badge strong { font-size: .88rem; line-height: 1.5; }
+.kd-badge > span:not(.kd-badge-icon) { font-size: .76rem; color: #52635a; line-height: 1.5; }
+.kd-badge small { margin-top: auto; padding-top: .4rem; font-size: .73rem; color: #56685c; }
+.kd-badge.is-earned small { color: #71531a; }
+.kd-rewards-rules { font-size: .83rem; line-height: 1.7; border-top: 1px solid #e0e9e3; padding-top: .75rem; }
+.kd-rewards-rules summary { cursor: pointer; font-weight: 700; padding: .25rem 0; color: #226c4c; }
+.kd-rewards-rules ul { margin: .6rem 0; padding-left: 1.4rem; }
+.kd-rewards-rules p { margin: .5rem 0; }
+.kd-rewards-note { margin: .9rem 0 0; color: #52695b; font-size: .78rem; line-height: 1.6; }
+@media (max-width: 520px) {
+  .kd-badge-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kd-rewards-stats span { font-size: .73rem; }
+  .kd-rewards { border-radius: 18px; }
+}
+@media print { .kd-rewards { break-inside: avoid; box-shadow: none; } }

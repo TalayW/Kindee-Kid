@@ -9,9 +9,21 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="record-modes.css">
+  <link rel="stylesheet" href="manual-entry.css">
+  <link rel="stylesheet" href="camera.css">
+  <link rel="stylesheet" href="nutrition.css">
+  <link rel="stylesheet" href="rewards.css">
   <script src="config.js" defer></script>
+  <script src="food-groups.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="record-modes.js" defer></script>
+  <script src="manual-entry.js" defer></script>
+  <script src="camera.js" defer></script>
   <script src="ai.js" defer></script>
+  <script src="nutrition-reference.js" defer></script>
+  <script src="nutrition.js" defer></script>
+  <script src="rewards.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหาหลัก</a>
@@ -22,7 +34,7 @@
       <div>
         <p class="eyebrow">ต้นแบบโครงงาน I-New Gen Junior 2027</p>
         <h1>กินดี <span>Kids AI</span></h1>
-        <p class="brand-subtitle">ถ่ายรูป • AI ช่วยแยกหมู่อาหาร • ผู้ใช้ตรวจผล • ดูความสมดุล</p>
+        <p class="brand-subtitle">ถ่ายอาหาร • อ่านฉลาก • เลือกเมนู • เรียนรู้การกินดีทุกวัน</p>
       </div>
     </div>
     <div class="header-actions">
@@ -92,16 +104,19 @@
           </div>
           <div class="water-cups" id="waterCups" aria-label="ตัวเลือกจำนวนแก้วน้ำ"></div>
           <p class="tiny muted">แตะแก้วเพื่อบันทึก จำนวนเป้าหมายปรับได้ในหน้าตั้งค่า</p>
+          <p class="tiny muted" id="waterUnitDescription"></p>
         </article>
       </div>
+
+      <div id="nutritionMount"></div>
 
       <section class="progress-section">
         <div class="section-mini-heading">
           <div>
             <p class="eyebrow">ภาพรวมหมู่อาหาร</p>
-            <h3>สารอาหารเด่นที่ได้รับวันนี้</h3>
+            <h3>อาหารที่บันทึกวันนี้</h3>
           </div>
-          <span class="info-pill">หน่วย “ส่วน” เป็นค่าประมาณจากภาพจริง</span>
+          <span class="info-pill">จำนวนส่วนเพื่อฝึกบันทึก ไม่ใช่กรัมสารอาหาร</span>
         </div>
         <div class="nutrient-grid" id="nutrientGrid"></div>
       </section>
@@ -117,6 +132,8 @@
         <div class="meal-board" id="mealBoard"></div>
       </section>
 
+      <div id="rewardsMount"></div>
+
       <aside class="notice-card">
         <span class="notice-icon" aria-hidden="true">💚</span>
         <div>
@@ -130,12 +147,19 @@
       <div class="section-title-row">
         <div>
           <p class="eyebrow">บันทึกมื้ออาหาร</p>
-          <h2>รูปหนึ่งรูป เล่าเรื่องอาหารได้หลายอย่าง</h2>
-          <p class="muted">อัปโหลดหรือถ่ายรูป ให้ AI ช่วยประเมินอาหารที่มองเห็น แล้วตรวจและแก้ผลก่อนบันทึก</p>
+          <h2>บันทึกมื้อนี้ ในแบบที่สะดวก</h2>
+          <p class="muted">เลือกหนึ่งวิธี เพิ่มอาหารและปริมาณที่กินจริง แล้วตรวจข้อมูลก่อนบันทึก</p>
         </div>
       </div>
 
-      <div class="record-layout">
+      <div class="record-mode-picker" role="tablist" aria-label="วิธีบันทึกอาหาร">
+        <button type="button" class="record-mode-tab active" id="mode-food" data-entry-mode="food" role="tab" aria-selected="true" aria-controls="recordEntryPanel" tabindex="0"><span aria-hidden="true">📷</span><strong>ถ่ายอาหาร</strong><small>ดูอาหาร 5 หมู่</small></button>
+        <button type="button" class="record-mode-tab" id="mode-label" data-entry-mode="label" role="tab" aria-selected="false" aria-controls="recordEntryPanel" tabindex="-1"><span aria-hidden="true">🏷️</span><strong>ถ่ายฉลาก</strong><small>อ่านข้อมูลโภชนาการ</small></button>
+        <button type="button" class="record-mode-tab" id="mode-manual" data-entry-mode="manual" role="tab" aria-selected="false" aria-controls="recordEntryPanel" tabindex="-1"><span aria-hidden="true">✏️</span><strong>เลือก / พิมพ์</strong><small>ระบุอาหารและจำนวน</small></button>
+      </div>
+      <p class="record-mode-description" id="recordModeDescription" role="status" aria-live="polite">ถ่ายหรือเลือกภาพอาหาร ให้ AI ช่วยจำแนกอาหาร 5 หมู่ แล้วตรวจชื่อและปริมาณก่อนบันทึก</p>
+
+      <div class="record-layout" id="recordEntryPanel" role="tabpanel" aria-labelledby="mode-food">
         <form class="card meal-form" id="mealForm" novalidate>
           <input type="hidden" id="editingId">
 
@@ -155,7 +179,7 @@
             </label>
           </div>
 
-          <div class="field">
+          <div class="field" id="templateQuickPick">
             <span>เลือกเมนูตัวอย่างเพื่อเริ่มเร็ว</span>
             <div class="template-scroller" id="templateButtons" aria-label="เมนูอาหารตัวอย่าง"></div>
             <small>ค่าที่เติมเป็นเพียงตัวอย่าง ให้ปรับตามจานจริงก่อนบันทึก</small>
@@ -166,15 +190,18 @@
             <input id="mealName" type="text" maxlength="80" placeholder="เช่น ข้าวสวย ผัดผัก และไข่ต้ม" required>
           </label>
 
-          <div class="photo-field">
+          <div id="manualEntryMount" hidden></div>
+          <div id="cameraMount"></div>
+
+          <div class="photo-field" id="selectedPhotoPanel">
             <div class="photo-preview" id="photoPreview" aria-live="polite">
               <span aria-hidden="true">📷</span>
               <p>ยังไม่มีรูปอาหาร</p>
             </div>
             <div class="photo-actions">
-              <label class="button button-secondary file-button">
+              <label class="button button-secondary file-button legacy-photo-control" hidden>
                 ถ่ายรูป / เลือกรูป
-                <input id="mealPhoto" type="file" accept="image/*" capture="environment">
+                <input id="mealPhoto" type="file" accept="image/*" capture="environment" tabindex="-1">
               </label>
               <button class="button button-ghost hidden" id="removePhotoButton" type="button">ลบรูป</button>
               <small>รูปจะถูกย่อและเก็บในอุปกรณ์ ส่งไปวิเคราะห์เฉพาะเมื่อกดปุ่ม AI</small>
@@ -182,20 +209,22 @@
           </div>
 
           <input type="hidden" id="aiMeta" value="">
-          <section class="ai-tool-card" aria-labelledby="aiToolTitle">
+          <section class="ai-tool-card" id="aiToolCard" aria-labelledby="aiToolTitle">
             <div class="ai-tool-heading">
               <div>
-                <p class="eyebrow">AI ผู้ช่วยอ่านจานอาหาร</p>
+                <p class="eyebrow" id="aiToolEyebrow">AI ผู้ช่วยอ่านจานอาหาร</p>
                 <h3 id="aiToolTitle">ถ่ายรูปแล้วให้ AI ช่วยประเมิน</h3>
-                <p class="muted">ระบบจะระบุอาหารที่มองเห็น ประเมินอาหาร 5 กลุ่ม และแสดงช่วงสารอาหารโดยประมาณ จากนั้นผู้ใช้ต้องตรวจและแก้ผลก่อนบันทึก</p>
+                <p class="muted" id="aiToolDescription">ช่วยระบุชื่ออาหารและสัดส่วนพื้นที่อาหารที่เห็นโดยประมาณ ผู้ใช้ตรวจและแก้ก่อนยืนยัน สัดส่วนจากภาพไม่ใช่สัดส่วนสารอาหาร</p>
               </div>
               <span class="ai-stage-pill">AI ช่วยเสนอ • คนเป็นผู้ยืนยัน</span>
             </div>
 
+            <p id="aiAvailability" class="tiny muted"></p>
+
             <label class="ai-consent-card">
               <input id="aiPrivacyConsent" type="checkbox">
               <span>
-                <strong>ฉันตรวจแล้วว่ารูปมีเฉพาะอาหาร</strong>
+                <strong id="aiConsentTitle">ฉันตรวจแล้วว่ารูปมีเฉพาะอาหาร</strong>
                 <small>ไม่มีใบหน้า ป้ายชื่อ ชุดนักเรียน ที่อยู่ หรือข้อมูลส่วนตัวของเด็ก</small>
               </span>
             </label>
@@ -204,6 +233,7 @@
               <button class="button button-ai" id="analyzePhotoButton" type="button" disabled>
                 <span aria-hidden="true">✨</span> วิเคราะห์ภาพด้วย AI
               </button>
+              <button class="button button-secondary" id="manualLabelButton" type="button" hidden>กรอกฉลากด้วยตัวเอง</button>
               <button class="button button-ghost hidden" id="clearAiButton" type="button">ล้างผล AI</button>
             </div>
 
@@ -217,9 +247,12 @@
             </p>
           </section>
 
+          <p class="record-label-note" id="labelModeNote" hidden>ข้อมูลจากฉลากใช้บันทึกสารอาหารตามปริมาณที่กินจริง การอ่านฉลากจะไม่เติมสัดส่วนอาหาร 5 หมู่โดยอัตโนมัติ</p>
+
+          <div id="recordFoodDetails">
           <fieldset class="portion-fieldset">
-            <legend>จากภาพนี้ มีอาหารแต่ละกลุ่มประมาณกี่ส่วน?</legend>
-            <p class="muted small-text">ใช้ปุ่ม + / − ปรับค่าตามสิ่งที่เห็น ไม่จำเป็นต้องแม่นยำเท่าห้องปฏิบัติการ</p>
+            <legend id="portionLegend">อาหารแต่ละหมู่ในมื้อนี้มีประมาณกี่ส่วน?</legend>
+            <p class="muted small-text" id="portionHelp">ปรับตามอาหารจริง จำนวนส่วนใช้ฝึกสังเกตความหลากหลาย ไม่ใช้แทนน้ำหนักอาหารหรือกรัมสารอาหาร</p>
             <div class="portion-grid" id="portionControls"></div>
           </fieldset>
 
@@ -243,6 +276,7 @@
               </label>
             </div>
           </fieldset>
+          </div>
 
           <label class="field">
             <span>บันทึกเพิ่มเติม (ไม่บังคับ)</span>
@@ -255,7 +289,7 @@
           </div>
         </form>
 
-        <aside class="record-side">
+        <aside class="record-side" id="recordFoodGuide">
           <article class="card live-preview-card">
             <p class="eyebrow">ตัวอย่างก่อนบันทึก</p>
             <h3>จานนี้ใกล้เคียง 2:1:1 แค่ไหน?</h3>
@@ -268,12 +302,12 @@
           </article>
 
           <article class="card help-card">
-            <p class="eyebrow">เคล็ดลับสำหรับเด็ก</p>
-            <h3>วัดด้วยมือของเราเอง</h3>
+            <p class="eyebrow">เคล็ดลับนักกินดี</p>
+            <h3>บันทึกให้ใกล้เคียงมื้อจริง</h3>
             <ul>
-              <li><span aria-hidden="true">✊</span> กำมือหนึ่งกำ ≈ อาหารหนึ่งส่วนแบบง่าย</li>
-              <li><span aria-hidden="true">🖐️</span> ฝ่ามือหนึ่งฝ่า ≈ โปรตีนหนึ่งส่วน</li>
-              <li><span aria-hidden="true">🥛</span> นมหนึ่งแก้ว ≈ นมหนึ่งส่วน</li>
+              <li><span aria-hidden="true">📷</span> ถ่ายให้เห็นอาหารทั้งจาน ในที่สว่าง</li>
+              <li><span aria-hidden="true">🥚</span> ระบุจำนวนที่กินจริง เช่น ไข่ต้ม 2 ฟอง</li>
+              <li><span aria-hidden="true">🏷️</span> อ่านหน่วยบริโภคบนฉลากให้ตรงกับปริมาณที่กิน</li>
             </ul>
           </article>
         </aside>
@@ -332,15 +366,16 @@
         </article>
 
         <article class="card food-groups-card">
-          <p class="eyebrow">อาหาร 5 กลุ่ม</p>
-          <h3>แต่ละกลุ่มช่วยอะไร?</h3>
+          <p class="eyebrow">อาหารหลัก 5 หมู่</p>
+          <h3>รู้จักอาหารแต่ละหมู่</h3>
           <div class="learn-group-list">
-            <div><span>🥬</span><p><strong>ผัก</strong><br>ใยอาหาร วิตามิน และแร่ธาตุ</p></div>
-            <div><span>🍚</span><p><strong>ข้าวและแป้ง</strong><br>พลังงานสำหรับเรียนและเล่น</p></div>
-            <div><span>🥚</span><p><strong>โปรตีน</strong><br>ช่วยการเจริญเติบโตและซ่อมแซมร่างกาย</p></div>
-            <div><span>🍊</span><p><strong>ผลไม้</strong><br>วิตามิน แร่ธาตุ และใยอาหาร</p></div>
-            <div><span>🥛</span><p><strong>นม</strong><br>โปรตีนและแคลเซียม</p></div>
+            <div><span aria-hidden="true">🥚</span><p><strong>หมู่ 1 เนื้อสัตว์ ไข่ นม และถั่ว</strong><br>เป็นแหล่งโปรตีน</p></div>
+            <div><span aria-hidden="true">🍚</span><p><strong>หมู่ 2 ข้าว แป้ง และน้ำตาล</strong><br>เป็นแหล่งคาร์โบไฮเดรตและพลังงาน</p></div>
+            <div><span aria-hidden="true">🥬</span><p><strong>หมู่ 3 ผัก</strong><br>ใยอาหาร วิตามิน และแร่ธาตุ</p></div>
+            <div><span aria-hidden="true">🍊</span><p><strong>หมู่ 4 ผลไม้</strong><br>วิตามิน แร่ธาตุ และใยอาหาร</p></div>
+            <div><span aria-hidden="true">🥑</span><p><strong>หมู่ 5 น้ำมันและไขมัน</strong><br>เป็นแหล่งไขมัน อาจอยู่ในส่วนผสมที่ภาพมองไม่เห็น</p></div>
           </div>
+          <p class="tiny muted">นมอยู่ในหมู่ 1 และมีตัวติดตามแยกเพื่อช่วยบันทึก น้ำเปล่าติดตามต่างหาก ไม่ต้องเพิ่มน้ำตาลหรือน้ำมันเพื่อให้ครบหมู่</p>
         </article>
       </div>
 
@@ -366,6 +401,7 @@
         <p class="eyebrow">แหล่งเรียนรู้ที่ใช้เป็นแนวคิด</p>
         <h3>อ้างอิงสำหรับโครงงาน</h3>
         <ul>
+          <li><a href="https://nutrition2.anamai.moph.go.th/web-upload/6x22caac0452648c8dd1f534819ba2f16c/m_document/31963/15556/file_download/3e158c09a63675e118ecf7781080aa1d.pdf" target="_blank" rel="noopener">อาหารหลัก 5 หมู่ — สำนักโภชนาการ กรมอนามัย</a></li>
           <li><a href="https://dol.thaihealth.or.th/Media/Index/4cb65338-8ee9-ed11-80fd-00155d1aab66" target="_blank" rel="noopener">Healthy Plate: สูตรจานอาหารเด็กกินดี — ศูนย์เรียนรู้สุขภาวะ สสส.</a></li>
           <li><a href="https://resourcecenter.thaihealth.or.th/assets/mediadol/download_dol/ece882b0-4cf3-e711-80e3-00155d65ec2e/downloaded_file_20250819204332.pdf" target="_blank" rel="noopener">คู่มือ “เด็กไทยกินดี ดูดี” — ThaiHealth Resource Center</a></li>
         </ul>
@@ -394,6 +430,9 @@
             <span>ระดับชั้น</span>
             <select id="profileGrade">
               <option value="">ไม่ระบุ</option>
+              <option value="ป.1">ป.1</option>
+              <option value="ป.2">ป.2</option>
+              <option value="ป.3">ป.3</option>
               <option value="ป.4">ป.4</option>
               <option value="ป.5">ป.5</option>
               <option value="ป.6">ป.6</option>
@@ -405,6 +444,8 @@
           </label>
           <button class="button button-primary" type="submit">บันทึกโปรไฟล์</button>
         </form>
+
+        <div id="nutritionProfileMount"></div>
 
         <form class="card settings-card" id="goalsForm">
           <p class="eyebrow">เป้าหมายเพื่อการสังเกต</p>
@@ -444,12 +485,15 @@
           <h3>สิ่งที่แอปทำได้แล้ว</h3>
           <ul class="check-list">
             <li>บันทึกอาหาร 4 มื้อพร้อมรูปภาพ</li>
-            <li>เลือกจำนวนส่วนจากอาหาร 5 กลุ่ม</li>
+            <li>เลือกหรือพิมพ์อาหาร พร้อมจำนวนและหน่วย</li>
+            <li>จำแนกอาหารหลัก 5 หมู่และตรวจแก้ผล</li>
+            <li>อ่านและตรวจฉลากโภชนาการก่อนบันทึก</li>
             <li>คำนวณคะแนนสมดุลและคำแนะนำ</li>
             <li>ติดตามน้ำดื่มและดูกราฟ 7 วัน</li>
-            <li>ส่งออก CSV/JSON และทำงานออฟไลน์</li>
+            <li>สะสมคะแนนและตรานักกินดีจากการฝึกบันทึก</li>
+            <li>ส่งออก CSV/JSON และบันทึกเองแบบออฟไลน์</li>
           </ul>
-          <p class="tiny muted"><strong>ขอบเขตต้นแบบ:</strong> AI ช่วยระบุอาหารที่มองเห็นและประเมินอาหาร 5 กลุ่ม แต่ผู้ใช้ต้องยืนยันหรือแก้ผลทุกครั้ง ค่าสารอาหารเป็นช่วงประมาณจากหน่วยส่วนอาหาร ไม่ใช่ผลตรวจทางห้องปฏิบัติการ</p>
+          <p class="tiny muted"><strong>ขอบเขตต้นแบบ:</strong> กล้องและการบันทึกทำงานบนอุปกรณ์ ส่วน AI ต้องเชื่อมบริการและอินเทอร์เน็ต ผู้ใช้ต้องตรวจผลทุกครั้ง ค่าสารอาหารคำนวณจากฉลากหรือแหล่งอ้างอิงที่มีข้อมูลปริมาณ ช่องที่ยังไม่ทราบจะไม่ถูกเติมเป็นศูนย์</p>
         </article>
       </div>
     </section>

@@ -1,0 +1,37 @@
+/* Mobile camera controls; labels and instructions remain selectable HTML text. */
+.kindee-camera-tools { padding: 1rem; margin: 1rem 0; border: 1px solid #bcdcca; border-radius: 18px; background: #f4fbf6; min-width: 0; }
+.kindee-camera-tools [hidden] { display: none !important; }
+.camera-intro h4 { margin: 0; font-size: 1.1rem; color: #20553a; }
+.camera-intro p { margin: .45rem 0 1rem; color: #446252; font-size: .95rem; line-height: 1.65; }
+.camera-source-buttons { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .55rem; }
+.camera-source-buttons .button { min-height: 48px; padding: .65rem .55rem; line-height: 1.5; font-size: .9rem; white-space: normal; overflow-wrap: anywhere; }
+.camera-source-buttons .button > span { font-size: 1.1rem; }
+.kindee-camera-panel { margin-top: 1rem; border-radius: 14px; padding: .75rem; background: #fff; border: 1px solid #c9dfd1; }
+.camera-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .65rem; }
+.camera-panel-heading strong { color: #244d35; font-size: .95rem; }
+.camera-panel-heading .button { flex-shrink: 0; min-height: 44px; padding: .5rem .6rem; }
+.camera-viewfinder { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 12px; background: #13271c; }
+.camera-viewfinder video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.camera-guide { position: absolute; inset: 8%; border: 2px dashed rgba(255,255,255,.85); border-radius: 35%; pointer-events: none; }
+[data-capture-mode="label"] .camera-guide { inset: 7%; border-radius: 6px; }
+.camera-controls { display: grid; grid-template-columns: 1.2fr 1fr; gap: .6rem; margin-top: .75rem; }
+.camera-controls .button { min-height: 48px; padding: .6rem; }
+.camera-status { margin: .85rem 0 .5rem; padding: .5rem 0; color: #365541; font-size: .95rem; line-height: 1.65; overflow-wrap: anywhere; }
+.camera-status[data-tone="success"] { color: #21613b; }
+.camera-status[data-tone="warning"], .camera-status[data-tone="error"] { color: #854320; }
+.camera-browser-hint { padding: .75rem; border-radius: 10px; background: #fff4d9; color: #725125; font-size: .88rem; line-height: 1.65; }
+.camera-local-note { margin: .5rem 0 0; color: #5c6c60; font-size: .8rem; line-height: 1.6; }
+.kindee-camera-tools .button:disabled { opacity: .6; cursor: not-allowed; }
+.kindee-camera-tools .button:focus-visible { outline: 3px solid #78b99a; outline-offset: 3px; }
+@media (max-width: 580px) {
+  .camera-source-buttons { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .camera-source-buttons #openCameraButton { grid-column: 1 / -1; }
+  .kindee-camera-tools { padding: .85rem; }
+}
+@media (max-width: 360px) {
+  .kindee-camera-tools, .kindee-camera-panel { padding: .65rem; }
+  .camera-panel-heading { align-items: flex-start; }
+  .camera-panel-heading strong { padding-top: .55rem; }
+  .camera-source-buttons .button { font-size: .85rem; }
+}
+@media print { .kindee-camera-tools { display: none !important; } }

@@ -1,0 +1,28 @@
+.manual-entry-card { border:1px solid #c8dfd0; border-radius:20px; padding:1.1rem; background:#f6fbf7; margin-bottom:1.2rem; }
+.manual-entry-card h3 { margin:.15rem 0 .5rem; }
+.manual-search-row { display:flex; gap:.7rem; align-items:flex-end; }
+.manual-search-row .field { flex:1; margin:0; min-width:0; }
+.manual-search-row .button { margin-bottom:0; }
+.manual-catalog-results { display:flex; gap:.5rem; flex-wrap:wrap; margin:.8rem 0; max-height:13rem; overflow:auto; padding:.2rem; }
+.manual-catalog-button { display:flex; gap:.35rem; flex-wrap:wrap; align-items:center; border:1px solid #c7dacd; border-radius:12px; background:white; padding:.6rem .7rem; color:#234b35; font:inherit; cursor:pointer; }
+.manual-catalog-button small { color:#536c5e; font-size:.75rem; }
+.manual-catalog-button:focus-visible { outline:3px solid #2f8f5b; outline-offset:2px; }
+.manual-help { margin-bottom:1rem; }
+.manual-items-list { display:grid; gap:.85rem; }
+.manual-item { background:white; padding:.9rem; border:1px solid #d3e2d7; border-radius:15px; }
+.manual-item-heading { display:flex; justify-content:space-between; gap:.5rem; align-items:center; margin-bottom:.8rem; }
+.manual-item-fields { display:grid; grid-template-columns:.75fr 1fr 1.5fr; gap:.6rem; }
+.manual-item-fields .field { min-width:0; margin:0; }
+.manual-item-fields input { width:100%; min-width:0; }
+.manual-group-details { margin-top:.7rem; }
+.manual-group-details summary { cursor:pointer; color:#1f6443; padding:.3rem 0; }
+.manual-group-fields { display:grid; gap:.55rem; }
+.manual-group-fields label { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+.manual-group-fields input { width:5.2rem; padding:.4rem; border:1px solid #bfd1c5; border-radius:8px; font:inherit; }
+.label-record-text { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.85rem; }
+@media (max-width:600px) {
+  .manual-search-row { align-items:stretch; flex-direction:column; }
+  .manual-item-fields { grid-template-columns:1fr 1fr; }
+  .manual-grams { grid-column:1/-1; }
+  .manual-entry-card { padding:.85rem; }
+}
