@@ -52,3 +52,14 @@
 - ประวัติเก็บในเบราว์เซอร์เครื่องที่ใช้ ยังไม่มีฐานข้อมูลหรือบัญชีผู้ใช้สำหรับซิงก์ข้ามเครื่อง
 
 รายงานนี้อธิบายผลตรวจซอฟต์แวร์ ไม่ใช่การรับรองความแม่นยำด้านโภชนาการหรือผลการประกวด
+
+
+2026-11-28 Vercel AI Gateway deployment verification
+- npm test: 69/69 passed (mocked provider calls; not model accuracy).
+- npm run check: 22 JavaScript app files passed; provider helper syntax checked separately.
+- Production backend https://kindee-kid.vercel.app deployed from 1b7d2be26886f37b859cd3c069fb6b12c7fcf3a1.
+- GET /api/health: HTTP 200, aiConfigured true, provider vercel, model openai/gpt-5.4-mini.
+- Real food-photo POST: HTTP 503, ai_verification_required (7.06 seconds); GitHub Pages CORS origin allowed.
+- No successful live AI output; label inference not retried after account verification blocker.
+- User must complete Vercel account/payment verification, then re-run real food and label flows.
+- No new actual Android/iPhone camera testing.

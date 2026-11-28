@@ -14,11 +14,17 @@
 - คะแนนและเหรียญจากพฤติกรรมการบันทึก สูงสุดวันละ 20 คะแนน ไม่มีคะแนนเพิ่มจากการกินน้อย กินมาก หรือดื่มน้ำเพิ่ม
 - Service Worker เก็บเฉพาะไฟล์หน้าเว็บที่ระบุไว้ และใช้ข้อมูลออนไลน์ก่อน cache ไม่เก็บ API/ภาพที่ส่งวิเคราะห์ใน cache นี้
 
-## สถานะ AI ที่ยังต้องยืนยัน
+## สถานะ AI ณ วันที่ 28 พฤศจิกายน 2569
 
-`config.js` ในต้นฉบับการปรับปรุงปล่อย `aiEndpoint` ว่าง เพื่อไม่สร้าง URL backend ที่ไม่มีอยู่ บน GitHub Pages จึงยังต้องตั้งค่า backend จริงตาม `DEPLOY_VERCEL_TH.md`
+- โปรเจกต์ Vercel: `kindee-kid` ในทีม `talay-w` เชื่อม GitHub `TalayW/Kindee-Kid`
+- Backend production: <https://kindee-kid.vercel.app/api/analyze-food> ตั้งใน `config.js` เพื่อใช้กับหน้า GitHub Pages เดิม
+- ใช้ Vercel AI Gateway รุ่น `openai/gpt-5.4-mini` ผ่าน OIDC ของคำขอปัจจุบัน ไม่มี API key จริงใน repository
+- `/api/health` ตอบ HTTP 200 และ `aiConfigured: true` โดยไม่เปิดเผย credential
+- ส่งภาพอาหารจริงทดสอบแล้ว API ตอบ HTTP 503 รหัส `ai_verification_required` จากข้อกำหนดยืนยันบัญชีของ AI Gateway จึง **ยังไม่มีผลวิเคราะห์ภาพหรือ OCR จริงที่สำเร็จ**
+- เจ้าของบัญชีต้องดำเนินการยืนยันบริการ/วิธีชำระเงินในหน้า Vercel โดยตรง แล้วจึงทดสอบอาหารและฉลากอีกครั้ง ไม่ต้องส่งข้อมูลบัตรหรือ token ลงแชต
+- ตั้ง project budget รวม USD 1 แบบไม่รีเซ็ตสำหรับการทดลอง ไม่ได้ซื้อเครดิต เปิด auto top-up หรืออัปเกรดแพ็กเกจ
 
-ยังไม่ควรอ้างว่าการจำแนกภาพหรือ OCR ใช้งานจริงสำเร็จ จนกว่าได้ตรวจ deployment, API key, เครดิต/สิทธิ์โมเดล และทดสอบภาพจริงแล้ว ไม่มี API key จริงอยู่ใน repository นี้
+ภาพทดสอบ: Takeaway, *2013 Khao man kai Chiang Mai.jpg*, Wikimedia Commons, CC BY-SA 3.0, <https://commons.wikimedia.org/wiki/File:2013_Khao_man_kai_Chiang_Mai.jpg> ใช้เพื่อทดสอบการเชื่อมต่อบริการ ไม่ใช่ผลประเมินความแม่นยำ
 
 ## หลักฐานการทดสอบ
 

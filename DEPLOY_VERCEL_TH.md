@@ -2,15 +2,25 @@
 
 หน้าเว็บอยู่ที่ <https://talayw.github.io/Kindee-Kid/> ส่วน GitHub Pages ไม่รันฟังก์ชัน Node.js ในโฟลเดอร์ `api/` จึงต้องนำ backend ไปรันบนบริการที่รองรับ เช่น Vercel หรือย้ายเว็บทั้งชุดไปที่ Vercel
 
-การเชื่อม GitHub สำเร็จทำให้ปรับโค้ดได้ แต่ไม่ได้สร้างบัญชี Vercel, API key หรือเครดิต AI โดยอัตโนมัติ
+โปรเจกต์ Vercel สำหรับงานนี้ชื่อ `kindee-kid` อยู่ในทีม `talay-w` การเชื่อมบัญชีและสร้างโปรเจกต์ทำให้จัดการ deployment ได้ ส่วนสิทธิ์เรียกโมเดล เครดิต และผลวิเคราะห์จริงต้องตรวจแยกกัน
+
+## สถานะการตั้งค่าของโปรเจกต์นี้
+
+เผยแพร่ backend แล้วที่ <https://kindee-kid.vercel.app/api/analyze-food> และตั้ง `config.js` ให้หน้า GitHub Pages เดิมเรียก URL นี้แล้ว การทดสอบวันที่ 28 พฤศจิกายน 2569 พบว่า health ตอบ HTTP 200 แต่คำขอภาพจริงตอบ `ai_verification_required` บัญชี AI Gateway ยังต้องให้เจ้าของดำเนินการยืนยันก่อน จึงยังไม่ยืนยันว่าการอ่านอาหารหรือฉลากจริงสำเร็จ
+
+Project budget ของงานนี้ตั้งรวม USD 1 แบบไม่รีเซ็ต ไม่ได้ซื้อเครดิตหรือเปิด auto top-up เมื่อบัญชียืนยันสำเร็จ ให้ทดสอบภาพอาหารและฉลากตามรายการด้านล่างอีกครั้ง
 
 ## 1. สิ่งที่ผู้ดูแลต้องมี
 
 - บัญชี GitHub ที่เข้าถึง `TalayW/Kindee-Kid`
 - บัญชี Vercel สำหรับนำ repository นี้ไป Deploy
-- บัญชี OpenAI API ของผู้ดูแลโครงงาน พร้อมสิทธิ์ใช้โมเดลและเครดิต/การเรียกเก็บเงินตามที่บัญชีกำหนด
+- เลือกบริการ AI หนึ่งทาง: **Vercel AI Gateway** หรือ **OpenAI API โดยตรง** พร้อมสิทธิ์ใช้โมเดลและเครดิต/โควตาของบริการนั้น
 
-**ChatGPT กับ OpenAI API มีระบบค่าบริการแยกกัน** ดู [คำอธิบายจาก OpenAI](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform) ไม่มีการซื้อบริการหรือเปิดเรียกเก็บเงินจากการแก้โค้ดชุดนี้
+สำหรับ Vercel AI Gateway ใช้ OIDC ของโปรเจกต์แทนการสร้าง API key เองได้เมื่อรันบน Vercel ระบบอ่าน token ของคำขอปัจจุบันทุกครั้ง ไม่เก็บ token ตั้งแต่เริ่มโปรเซสไว้ใช้ตลอด ตาม [เอกสาร OIDC ของ Vercel](https://vercel.com/docs/ai-gateway/authentication-and-byok/oidc)
+
+การมี OIDC ไม่ได้ยืนยันว่ามีเครดิตพร้อมใช้ Vercel อาจขอให้เจ้าของบัญชียืนยันบัญชีหรือวิธีชำระเงินก่อนใช้เครดิตฟรี และการเรียกโมเดลใช้เครดิตตามเงื่อนไขบัญชี ดู [การตั้งค่า AI Gateway](https://vercel.com/docs/ai-gateway/getting-started) และ [ราคาและเครดิต](https://vercel.com/docs/ai-gateway/pricing)
+
+ถ้าเลือก OpenAI API โดยตรง ต้องใช้ `OPENAI_API_KEY` ของผู้ดูแล **ChatGPT กับ OpenAI API มีระบบค่าบริการแยกกัน** ดู [คำอธิบายจาก OpenAI](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform)
 
 ไม่ต้องติดตั้งแอปเพิ่มบนมือถือเพื่อบันทึกอาหาร กล้องและหน้าบันทึกทำงานผ่านเว็บเบราว์เซอร์ ก่อนตั้ง AI สามารถเลือก/พิมพ์อาหารหรือกดกรอกฉลากเองได้ การอ่านฉลากอัตโนมัติยังต้องใช้ backend
 
@@ -19,16 +29,31 @@
 1. เชื่อม Vercel กับบัญชี GitHub ที่เข้าถึง `TalayW/Kindee-Kid`
 2. สร้าง Project จาก repository นี้ โดยใช้โฟลเดอร์รากของ repository
 3. ใช้การตั้งค่าโครงการเว็บทั่วไป/Other และให้ไฟล์หน้าเว็บที่รากถูกเผยแพร่ รวมทั้งฟังก์ชัน `api/analyze-food.js` และ `api/health.js`
-4. ตั้ง Environment Variables ตามตารางก่อนสร้าง production deployment
+4. ตั้ง Environment Variables สำหรับ Production ตามบริการ AI ที่เลือกก่อนสร้าง deployment
+
+### ทางเลือก A: Vercel AI Gateway บน Vercel
 
 | Name | Value |
 |---|---|
-| `OPENAI_API_KEY` | คีย์จริง ใส่เฉพาะใน Environment Variables ของเซิร์ฟเวอร์ |
-| `OPENAI_MODEL` | `gpt-5.4-mini` เป็นค่าเริ่มต้นของโค้ด ปรับได้ตามโมเดลที่บัญชีใช้งานได้ |
-| `OPENAI_IMAGE_DETAIL` | `auto` สำหรับภาพอาหาร; ฝั่งอ่านฉลากใช้รายละเอียดสูงตามโค้ด |
+| `AI_PROVIDER` | `vercel` |
+| `AI_GATEWAY_MODEL` | `openai/gpt-5.4-mini` — ตรวจพบในรายการโมเดลของ Gateway ว่ารองรับภาพและ structured output ณ วันที่ 28 พฤศจิกายน 2569 |
+| `AI_GATEWAY_API_KEY` | ไม่ต้องตั้งเมื่อใช้ OIDC; ถ้าตั้ง คีย์นี้จะมีลำดับก่อน OIDC |
 | `ALLOWED_ORIGINS` | `https://talayw.github.io` |
 
-ชื่อค่าต้องเป็น **`OPENAI_MODEL`** ไม่ใช่ `AI_MODEL` ส่วน `ALLOWED_ORIGINS` ใช้เพียง origin ไม่มี `/Kindee-Kid/` ต่อท้าย ถ้าต้องเปิดเว็บจากหลาย origin ให้คั่นด้วย comma
+เปิด OIDC ของโปรเจกต์ให้พร้อมใช้งานบน Vercel ตัว backend ใช้ `x-vercel-oidc-token` ของคำขอปัจจุบันเป็น credential ส่วน `VERCEL_OIDC_TOKEN` ใช้เป็นทางสำรองจาก environment เช่น การพัฒนาในเครื่อง ไม่คัดลอก token ลงไฟล์หน้าเว็บ ไม่ต้องสร้างบัญชี OpenAI API แยกสำหรับทางเลือกนี้
+
+### ทางเลือก B: OpenAI API โดยตรง
+
+| Name | Value |
+|---|---|
+| `AI_PROVIDER` | `openai` หรือปล่อยว่างเพื่อคงพฤติกรรมเดิม |
+| `OPENAI_API_KEY` | คีย์จริง ใส่เฉพาะใน Environment Variables ของเซิร์ฟเวอร์ |
+| `OPENAI_MODEL` | `gpt-5.4-mini` เป็นค่าเริ่มต้น ปรับได้ตามโมเดลที่บัญชีใช้งานได้ |
+| `ALLOWED_ORIGINS` | `https://talayw.github.io` |
+
+ชื่อโมเดลสำหรับ Gateway ต้องใช้ `AI_GATEWAY_MODEL` พร้อมชื่อ provider นำหน้า เช่น `openai/…` ส่วนทางตรงใช้ `OPENAI_MODEL` เช่น `gpt-5.4-mini` ระบบไม่สลับผู้ให้บริการเองเมื่อคีย์ใช้ไม่ได้หรือเครดิตหมด
+
+ทั้งสองทางใช้ `OPENAI_IMAGE_DETAIL=auto` สำหรับภาพอาหารได้ตามโค้ดเดิม ส่วนการอ่านฉลากใช้รายละเอียดสูง `ALLOWED_ORIGINS` ใช้เพียง origin ไม่มี `/Kindee-Kid/` ต่อท้าย ถ้าต้องเปิดเว็บจากหลาย origin ให้คั่นด้วย comma
 
 ห้ามวาง API key ใน `config.js`, JavaScript หน้าเว็บ, commit, issue หรือแชต ไฟล์ `.env.example` มีไว้บอกชื่อค่าที่ต้องตั้ง ไม่ต้องแทนคีย์จริงในไฟล์นั้น
 
@@ -42,18 +67,18 @@
 https://YOUR-PROJECT.vercel.app/api/health
 ```
 
-ผลที่โค้ดรองรับ:
+ตัวอย่างส่วนสำคัญของผลเมื่อเลือก Gateway และระบบพบ credential:
 
 ```json
 {
   "ok": true,
   "aiConfigured": true,
-  "model": "gpt-5.4-mini",
+  "model": "openai/gpt-5.4-mini",
   "modes": ["food", "label"]
 }
 ```
 
-`aiConfigured: true` หมายถึงมีค่า `OPENAI_API_KEY` อยู่ใน environment เท่านั้น **ยังไม่ยืนยันว่าคีย์ถูกต้อง เครดิตเพียงพอ หรือวิเคราะห์ภาพสำเร็จ** ต้องทดสอบภาพอาหารและฉลากจริงในขั้นตอนถัดไปด้วย
+`aiConfigured: true` หมายถึงระบบพบการตั้งค่าและ credential ของบริการที่เลือกเท่านั้น **ยังไม่ยืนยันว่าคีย์หรือ OIDC ใช้งานผ่าน การยืนยันบัญชีครบ เครดิตเพียงพอ หรือวิเคราะห์ภาพสำเร็จ** ต้องทดสอบภาพอาหารและฉลากจริงในขั้นตอนถัดไปด้วย การตอบกลับของ health ไม่เปิดเผยคีย์หรือ token
 
 ## 4. เชื่อมหน้า GitHub Pages
 
@@ -89,8 +114,10 @@ window.KINDEE_CONFIG = Object.freeze({
 | อาการ | ตรวจอะไร |
 |---|---|
 | ยังไม่ได้เชื่อม AI backend | `config.js` บน GitHub Pages ต้องมี URL backend จริง ไม่ใช่ค่าตัวอย่าง |
-| `/api/health` ตอบว่า `aiConfigured: false` | ตั้ง `OPENAI_API_KEY` สำหรับ production และ deploy ใหม่ |
-| มี key แต่ AI ยังไม่ทำงาน | ตรวจสิทธิ์คีย์ โมเดล เครดิต และ server log โดยไม่คัดลอกคีย์ลงแชต |
+| `/api/health` ตอบว่า `aiConfigured: false` | ตรวจ `AI_PROVIDER`; ทาง Gateway ตรวจโมเดลและ OIDC ของโปรเจกต์ ทางตรงตรวจ `OPENAI_API_KEY` สำหรับ Production แล้ว deploy ใหม่เมื่อแก้ environment |
+| AI ขอให้ยืนยันบัญชีบริการ | เจ้าของบัญชีตรวจคำขอยืนยันใน Vercel AI Gateway; หากมีขั้นตอนวิธีชำระเงิน ให้ทำในหน้า Vercel โดยตรง |
+| เครดิตหมดหรือถึงวงเงินที่ตั้งไว้ | ตรวจยอดเครดิตและ project budget ของบริการที่เลือก ก่อนตัดสินใจเพิ่มเครดิตหรือเปลี่ยนวงเงิน |
+| มี credential แต่ AI ยังไม่ทำงาน | ตรวจสิทธิ์บัญชี โมเดล เครดิต และ server log โดยไม่คัดลอกคีย์หรือ token ลงแชต |
 | หน้าเว็บเรียกข้ามโดเมนไม่ผ่าน | ตรวจ `ALLOWED_ORIGINS` เป็น `https://talayw.github.io` และ URL backend เข้าถึงได้จากหน้าเว็บจริง |
 | กล้องสดเปิดไม่ได้ | ตรวจการอนุญาตกล้องและ HTTPS ลองปุ่มกล้องของเครื่องหรือเลือกภาพ |
 | หน้าเว็บยังเป็นรุ่นเก่า | รีเฟรชหรือปิดแท็บเปิดใหม่ก่อน อย่าล้างข้อมูลเว็บไซต์ทันทีเพราะประวัติอยู่ในเบราว์เซอร์ |
