@@ -3,7 +3,7 @@
 // Scope the cache to this app so another GitHub Pages project is not removed.
 const SCOPE_URL = new URL(self.registration.scope);
 const CACHE_PREFIX = "kindee-kids:" + encodeURIComponent(SCOPE_URL.pathname) + ":";
-const CACHE_NAME = CACHE_PREFIX + "20261128-camera-food-label-v3";
+const CACHE_NAME = CACHE_PREFIX + "20261128-mobile-camera-v3-1";
 const LEGACY_CACHES = ["kindee-kids-v1", "kindee-kids-v2", "kindee-kids-v2-ai"];
 const APP_SHELL = [
   "./",

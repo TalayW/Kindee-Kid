@@ -18,6 +18,7 @@
     <section id="kindeeCameraPanel" class="kindee-camera-panel" aria-label="กล้องก่อนถ่าย" hidden>
       <div class="camera-panel-heading"><strong id="cameraPreviewTitle">จัดจานอาหารให้อยู่ในภาพ</strong><button type="button" id="closeCameraButton" class="button button-ghost">ปิดกล้อง</button></div>
       <div class="camera-viewfinder"><video id="foodCameraVideo" autoplay muted playsinline aria-label="ภาพจากกล้องก่อนถ่าย"></video><div class="camera-guide" aria-hidden="true"></div></div>
+      <button type="button" id="resumeCameraButton" class="button button-secondary camera-resume" hidden>แตะเพื่อเริ่มภาพจากกล้อง</button>
       <div class="camera-controls"><button type="button" id="captureFoodButton" class="button button-primary" disabled>ถ่ายภาพนี้</button><button type="button" id="switchCameraButton" class="button button-secondary" disabled>สลับกล้อง</button></div>
     </section>
     <p id="cameraStatus" class="camera-status" role="status" aria-live="polite">เลือกวิธีเพิ่มรูปที่สะดวกได้เลย</p>
@@ -32,6 +33,7 @@
   const galleryInput = mount.querySelector("#galleryPhotoFile");
   const panel = mount.querySelector("#kindeeCameraPanel");
   const video = mount.querySelector("#foodCameraVideo");
+  const resumeButton = mount.querySelector("#resumeCameraButton");
   const shutter = mount.querySelector("#captureFoodButton");
   const switchButton = mount.querySelector("#switchCameraButton");
   const status = mount.querySelector("#cameraStatus");
@@ -40,6 +42,8 @@
   let cameraEpoch = 0;
   let fileEpoch = 0;
   let opening = false;
+  let playbackTimer = null;
+  let playbackAttempt = 0;
   let desiredFacing = "environment";
   let mode = normalizedMode(window.KindeeEntryMode);
 
@@ -65,6 +69,11 @@
     openButton.disabled = nativeButton.disabled = galleryButton.disabled = mode === "manual";
   }
   function stopTracks() {
+    playbackAttempt += 1;
+    clearTimeout(playbackTimer);
+    playbackTimer = null;
+    resumeButton.hidden = true;
+    video.onloadedmetadata = video.onloadeddata = video.oncanplay = video.onplaying = null;
     if (stream) stream.getTracks().forEach((track) => track.stop());
     stream = null;
     video.pause();
@@ -97,11 +106,54 @@
       throw error;
     }
   }
+  function updatePreviewReady(epoch) {
+    if (epoch !== cameraEpoch || !stream) return false;
+    const ready = Boolean(video.videoWidth && video.videoHeight && video.readyState >= 2 && !video.paused);
+    shutter.disabled = !ready;
+    if (!ready) return false;
+    clearTimeout(playbackTimer);
+    playbackTimer = null;
+    resumeButton.hidden = true;
+    switchButton.disabled = false;
+    message(mode === "label" ? "กล้องพร้อมแล้ว จัดฉลากให้ตรง ตัวหนังสือชัด แล้วกดถ่ายภาพนี้" : "กล้องพร้อมแล้ว จัดอาหารให้เห็นทั้งจาน แล้วกดถ่ายภาพนี้", "success");
+    return true;
+  }
+  function playPreview(epoch) {
+    if (epoch !== cameraEpoch || !stream) return;
+    const attempt = ++playbackAttempt;
+    clearTimeout(playbackTimer);
+    resumeButton.hidden = true;
+    shutter.disabled = true;
+    const stillCurrent = () => epoch === cameraEpoch && attempt === playbackAttempt && Boolean(stream);
+    const offerResume = () => {
+      if (!stillCurrent() || updatePreviewReady(epoch)) return;
+      resumeButton.hidden = false;
+      message("กล้องยังไม่แสดงภาพ แตะ “เริ่มภาพจากกล้อง” หรือใช้ปุ่ม “กล้องของเครื่อง” ด้านบนได้ค่ะ", "warning");
+    };
+    // A mobile browser can pause inline video or leave play() pending while it
+    // is offscreen. Keep file capture available and allow another direct tap.
+    playbackTimer = setTimeout(offerResume, 7000);
+    try {
+      const playing = video.play();
+      Promise.resolve(playing).then(() => { if (stillCurrent()) updatePreviewReady(epoch); }, () => {
+        if (!stillCurrent()) return;
+        clearTimeout(playbackTimer);
+        playbackTimer = null;
+        offerResume();
+      });
+    } catch (_) {
+      clearTimeout(playbackTimer);
+      playbackTimer = null;
+      offerResume();
+    }
+  }
   async function openCamera() {
     if (opening || currentMode() === "manual") return;
     const epoch = ++cameraEpoch;
     stopTracks();
     panel.hidden = false;
+    // Make the video visible before requesting/playing it, not after play().
+    panel.scrollIntoView({ behavior: "auto", block: "center" });
     openButton.setAttribute("aria-expanded", "true");
     if (!window.isSecureContext) {
       message("กล้องในแอปต้องเปิดผ่านลิงก์ https ให้ใช้ลิงก์เว็บแอปที่ปลอดภัย หรือเลือกกล้องของเครื่อง / เลือกจากคลังแทน", "warning");
@@ -122,21 +174,14 @@
         return;
       }
       stream = acquired;
+      video.onloadedmetadata = video.onloadeddata = video.oncanplay = video.onplaying = () => updatePreviewReady(epoch);
       video.srcObject = stream;
-      video.onloadedmetadata = () => {
-        if (epoch === cameraEpoch && stream) shutter.disabled = !(video.videoWidth && video.videoHeight);
-      };
-      await video.play();
-      if (epoch !== cameraEpoch) return;
-      shutter.disabled = !(video.videoWidth && video.videoHeight);
-      switchButton.disabled = false;
-      message(mode === "label" ? "กล้องพร้อมแล้ว จัดฉลากให้ตรง ตัวหนังสือชัด แล้วกดถ่ายภาพนี้" : "กล้องพร้อมแล้ว จัดอาหารให้เห็นทั้งจาน แล้วกดถ่ายภาพนี้", "success");
-      panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
       stream.getVideoTracks()[0]?.addEventListener("ended", () => {
         if (epoch !== cameraEpoch) return;
         stopTracks();
         message("กล้องหยุดแล้ว กดเปิดกล้องใหม่ หรือเลือกภาพจากคลังได้", "warning");
       });
+      playPreview(epoch);
     } catch (error) {
       if (epoch !== cameraEpoch) return;
       stopTracks();
@@ -163,7 +208,7 @@
       const accepted = await window.KindeeApp.setPhotoFile(file);
       if (epoch !== fileEpoch || selectedMode !== currentMode() || currentMode() === "manual" || accepted === false) return;
       if (accepted !== true) throw new Error("ยังยืนยันการรับรูปไม่ได้ กรุณาลองใหม่");
-      message(mode === "label" ? "เพิ่มรูปฉลากแล้ว ตรวจว่าตัวหนังสือชัดก่อนกดอ่านฉลากด้วย AI" : "เพิ่มรูปอาหารแล้ว ตรวจรูปก่อนกดวิเคราะห์อาหารด้วย AI", "success");
+      message(mode === "label" ? "เพิ่มรูปฉลากแล้ว ตรวจความชัดและกรอกข้อมูลฉลากก่อนบันทึก" : "เพิ่มรูปอาหารแล้ว ตรวจรูปและระบุอาหารที่กินก่อนบันทึก", "success");
       window.dispatchEvent(new CustomEvent("kindee:photo-ready", { detail: { mode: selectedMode, source } }));
       window.showToast?.(mode === "label" ? "เพิ่มรูปฉลากแล้ว" : "เพิ่มรูปอาหารแล้ว");
     } catch (error) {
@@ -218,6 +263,7 @@
   [nativeInput, galleryInput].forEach((input) => input.addEventListener("cancel", () => message("ไม่ได้เพิ่มรูปใหม่ เลือกวิธีเพิ่มรูปอีกครั้งได้")));
   mount.querySelector("#closeCameraButton").addEventListener("click", () => { closeCamera({ focus: true }); message("ปิดกล้องแล้ว เลือกเปิดกล้องหรือเพิ่มรูปจากเครื่องได้"); });
   shutter.addEventListener("click", capture);
+  resumeButton.addEventListener("click", () => playPreview(cameraEpoch));
   switchButton.addEventListener("click", () => { desiredFacing = desiredFacing === "environment" ? "user" : "environment"; openCamera(); });
   window.addEventListener("kindee:mode-change", (event) => { invalidateForNavigation(); updateMode(event.detail?.mode); message("เลือกวิธีเพิ่มรูปที่สะดวกได้เลย"); });
   window.addEventListener("kindee:record-loaded", (event) => { invalidateForNavigation(); updateMode(event.detail?.mode); message("เลือกภาพใหม่ได้เมื่ออยากแก้ไขรูปเดิม"); });

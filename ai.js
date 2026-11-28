@@ -37,12 +37,13 @@
   function status(message, tone = "neutral") { if (el.aiStatus) { el.aiStatus.textContent = message; el.aiStatus.dataset.tone = tone; } }
   function updateButton() {
     if (!el.analyzePhotoButton) return;
-    el.analyzePhotoButton.disabled = busy || !photo() || !el.aiPrivacyConsent?.checked || mode() === "manual";
+    const available = Boolean(endpoint());
+    el.analyzePhotoButton.disabled = busy || !available || !photo() || !el.aiPrivacyConsent?.checked || mode() === "manual";
     el.analyzePhotoButton.setAttribute("aria-busy", String(busy));
-    el.analyzePhotoButton.textContent = busy ? (mode() === "label" ? "กำลังอ่านฉลาก..." : "กำลังดูภาพอาหาร...") : (mode() === "label" ? "อ่านฉลากด้วย AI" : "วิเคราะห์อาหาร 5 หมู่");
+    el.analyzePhotoButton.textContent = busy ? (mode() === "label" ? "กำลังอ่านฉลาก..." : "กำลังดูภาพอาหาร...") : !available ? "AI ยังไม่เปิดใช้งาน" : (mode() === "label" ? "อ่านฉลากด้วย AI" : "วิเคราะห์อาหาร 5 หมู่");
     if (el.manualLabelButton) el.manualLabelButton.disabled = busy || mode() !== "label";
     if (el.aiAvailability) {
-      el.aiAvailability.hidden = Boolean(endpoint());
+      el.aiAvailability.hidden = available;
       el.aiAvailability.textContent = "บริการ AI ยังไม่ได้เปิดใช้งาน ถ่ายและเก็บรูปได้ หรือเลือกพิมพ์อาหารและกรอกฉลากด้วยตัวเองก่อน";
     }
   }
@@ -53,7 +54,7 @@
     el.clearAiButton?.classList.add("hidden");
     if (clearMeta && el.aiMeta) el.aiMeta.value = "";
     if (clearDraft) window.KindeeApp?.setLabelDraft?.(null);
-    if (!keepStatus) status(mode() === "manual" ? "เลือกอาหารหรือกรอกข้อมูลได้โดยไม่ใช้กล้อง" : photo() ? "ตรวจว่ารูปไม่มีข้อมูลส่วนตัว ยืนยันแล้วกดวิเคราะห์" : mode() === "label" ? "ถ่ายฉลากให้เห็นตารางโภชนาการและหน่วยบริโภคชัด ๆ" : "ถ่ายจานอาหารหรือเลือกรูป เพื่อให้ AI ช่วยจำแนกอาหาร 5 หมู่");
+    if (!keepStatus) status(mode() === "manual" ? "เลือกอาหารหรือกรอกข้อมูลได้โดยไม่ใช้กล้อง" : !endpoint() ? (mode() === "label" ? "ถ่ายรูปเก็บไว้ แล้วกดกรอกฉลากเองได้ บริการอ่านฉลากอัตโนมัติยังไม่เปิดใช้งาน" : "ถ่ายรูปเก็บไว้และระบุอาหารที่กินได้ บริการวิเคราะห์ภาพอัตโนมัติยังไม่เปิดใช้งาน") : photo() ? "ตรวจว่ารูปไม่มีข้อมูลส่วนตัว ยืนยันแล้วกดวิเคราะห์" : mode() === "label" ? "ถ่ายฉลากให้เห็นตารางโภชนาการและหน่วยบริโภคชัด ๆ" : "ถ่ายจานอาหารหรือเลือกรูป เพื่อให้ AI ช่วยจำแนกอาหาร 5 หมู่");
   }
   function photoChanged() { const source = photo(); if (source !== lastPhoto) { lastPhoto = source; clear(); } else updateButton(); }
   function normalizeFood(raw) {
