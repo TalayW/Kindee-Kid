@@ -265,5 +265,7 @@
   });
   window.addEventListener("hashchange", () => { if (!location.hash.includes("record") && busy) clear({ keepStatus: true }); });
   lastPhoto = photo(); clear({ clearMeta: false, clearDraft: false });
-  window.KindeeAI = { clear, analyze, getMode: mode };
+  window.KindeeAI = { clear, analyze, getMode: mode,
+    hasPendingFoodReview: () => Boolean(current?.kind === "food" && current.isFood && !el.aiMeta?.value)
+  };
 })();

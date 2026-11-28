@@ -106,6 +106,57 @@ test("AI visible area percentages and uncertain grams survive migration", () => 
   assert.equal(normalized.visualProportions.fat, null); assert.equal(normalized.proportionBasis, "visible_food_area");
 });
 
+test("edited food review cannot save stale portions and preserves corrections after reconfirming", () => {
+  const h = harness(), { context, nodes } = h, notices = [];
+  const input = (value) => Object.assign(context.document.createElement("input"), { value, reportValidity() { return true; } });
+  const name = input("ข้าวสวย"), portion = input("1"), itemName = input("ข้าวสวย");
+  const group = input("starch"), area = input("100"), grams = input("100");
+  const apply = input(""), add = input(""), summary = input("");
+  const fields = { "[data-item-name]": itemName, "[data-item-group]": group, "[data-item-portion]": portion, "[data-item-area]": area, "[data-item-grams]": grams };
+  const row = { querySelector: (selector) => fields[selector] || null };
+  const controls = [name, itemName, group, portion, area, grams];
+  const result = context.document.querySelector("#aiResult");
+  // Minimal DOM adapter: exercise the real AI event handlers and meal save,
+  // while the existing browser suite covers the generated HTML itself.
+  result.querySelector = (selector) => ({ "[data-food-name]": name, "#kdFoodSummary": summary, "#applyAiResultButton": apply, "#kdAddFoodItem": add }[selector] || null);
+  result.querySelectorAll = (selector) => selector === "[data-food-row]" ? [row] : ["input,select", "input"].includes(selector) ? controls : [];
+  context.document.getElementById = (id) => context.document.querySelector("#" + id);
+  context.document.querySelector("#photoPreview").querySelector = () => null;
+  context.MutationObserver = class { observe() {} };
+  Object.assign(context.location, { protocol: "https:", hostname: "talayw.github.io", origin: "https://talayw.github.io" });
+  context.renderPlatePreview = () => {};
+  context.renderDashboard = () => {}; context.renderHistory = () => {}; context.switchRoute = () => {}; context.resetMealForm = () => {};
+  context.showToast = (message) => notices.push(message);
+  context.window.showToast = context.showToast;
+  context.window.setAllPortions = context.setAllPortions;
+  context.window.setDairyPortions = context.setDairyPortions;
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "ai.js"), "utf8"), context, { filename: "ai.js" });
+  nodes.get("#mealDate").value = "2026-11-28"; nodes.get("#mealType").value = "breakfast";
+  context.window.dispatchEvent(new context.CustomEvent("kindee:ai-load", { detail: {
+    assisted: true, mealName: "ข้าวสวย", visibleItems: [{ name: "ข้าวสวย", group: "starch", portion: 1, visibleAreaPercent: 100, estimatedGrams: 100 }], groups: { starch: 1 }
+  } }));
+  apply.listeners.get("click")();
+  assert.equal(JSON.parse(nodes.get("#aiMeta").value).groups.starch, 1);
+  portion.value = "2"; grams.value = "200"; name.value = "ข้าวสวยที่แก้แล้ว";
+  portion.listeners.get("input")();
+  assert.equal(nodes.get("#aiMeta").value, "");
+  context.saveMeal({ preventDefault() {} });
+  assert.deepEqual(plain(context.window.KindeeApp.getSnapshot().entries), {});
+  assert.match(notices.at(-1), /ยืนยันผลอาหาร/);
+  assert.equal(portion.value, "2"); assert.equal(grams.value, "200");
+  apply.listeners.get("click")();
+  context.saveMeal({ preventDefault() {} });
+  const saved = context.window.KindeeApp.getSnapshot().entries["2026-11-28"].meals.breakfast;
+  assert.equal(saved.length, 1); assert.equal(saved[0].name, "ข้าวสวยที่แก้แล้ว");
+  assert.equal(saved[0].groups.starch, 2); assert.equal(saved[0].ai.userConfirmed, true);
+  assert.equal(saved[0].ai.visibleItems[0].portion, 2); assert.equal(saved[0].ai.visibleItems[0].estimatedGrams, 200);
+  // Explicit manual portion edits clear the AI review and remain savable.
+  context.setPortion("starch", 3); context.invalidateAiForManualPortions();
+  context.saveMeal({ preventDefault() {} });
+  const manual = context.window.KindeeApp.getSnapshot().entries["2026-11-28"].meals.breakfast[1];
+  assert.equal(manual.groups.starch, 3); assert.equal(manual.ai, null);
+});
+
 test("CSV and JSON keep all three record types; milk aggregates only once", () => {
   const h = harness();
   h.setEntries({ "2026-11-25": { water: 2, meals: { breakfast: [legacy()], lunch: [{ mode: "label", name: "ฉลาก", label: sampleLabel() }], snack: [{ mode: "manual", name: "อาหารพิเศษ", manualItems: [{ name: "อาหารพิเศษ", quantity: 1, unit: "จาน" }] }] } } });

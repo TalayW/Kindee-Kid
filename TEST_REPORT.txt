@@ -63,3 +63,14 @@
 - No successful live AI output; label inference not retried after account verification blocker.
 - User must complete Vercel account/payment verification, then re-run real food and label flows.
 - No new actual Android/iPhone camera testing.
+
+2026-11-28 food review correction and service recheck
+- Reproduced: editing an applied food AI review then saving could store stale portions and drop the edited AI metadata.
+- Fixed: an unconfirmed or edited food review blocks Save until the latest values are confirmed; manual portion entry still works.
+- Regression executes the actual ai.js input/apply handlers and app.js saveMeal: edit -> blocked save -> reconfirm -> saved name/portions/grams.
+- npm test: 70/70 passed. npm run check: 22 JavaScript app files passed.
+- Managed browser, isolated local preview: manually entered a controlled label with 50 kcal and 3.2 g protein per 100 ml, consumed 200 ml. Saved dashboard showed 100 kcal and 6.4 g protein.
+- Reload and edit preserved the original per-100ml basis, 50 kcal, 3.2 g protein, and consumed quantity 200 ml. This is a form/storage check, not live OCR or an accuracy evaluation.
+- Production food-photo recheck at 2026-11-28 19:46 Asia/Bangkok: HTTP 503, ai_verification_required, 8.72 seconds; allowed GitHub Pages Origin returned correctly.
+- AI remains blocked at the Gateway account/payment verification boundary. No repeated label inference after that blocker and no claim of successful real AI analysis.
+- No paid plan, credit purchase, auto top-up, or authentication setting was changed by this verification. No new physical Android/iPhone camera test.

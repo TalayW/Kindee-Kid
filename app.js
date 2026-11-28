@@ -1143,6 +1143,12 @@ function saveMeal(event) {
     return;
   }
 
+  if (mode === "food" && window.KindeeAI?.hasPendingFoodReview?.()) {
+    showToast("กรุณาตรวจและยืนยันผลอาหารล่าสุดก่อนบันทึก");
+    $("#applyAiResultButton")?.focus();
+    return;
+  }
+
   if (!name) {
     elements.mealName.focus();
     showToast("กรุณาใส่ชื่อเมนูหรืออาหาร");
