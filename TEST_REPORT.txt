@@ -74,3 +74,15 @@
 - Production food-photo recheck at 2026-11-28 19:46 Asia/Bangkok: HTTP 503, ai_verification_required, 8.72 seconds; allowed GitHub Pages Origin returned correctly.
 - AI remains blocked at the Gateway account/payment verification boundary. No repeated label inference after that blocker and no claim of successful real AI analysis.
 - No paid plan, credit purchase, auto top-up, or authentication setting was changed by this verification. No new physical Android/iPhone camera test.
+
+2026-11-28 live AI verification after owner-reported credit purchase (latest status)
+- Owner reported purchasing USD 20 AI Gateway credit. The verifier did not purchase credit or verify the paid balance/receipt. Project budget remains USD 1 total without refresh; no budget, auto top-up, or plan change.
+- The earlier ai_verification_required blocker above was resolved for the following real production requests, after the owner reported payment. Earlier blocked results are retained as history.
+- Food POST at 20:27:47 Asia/Bangkok: HTTP 200 in 11.73 seconds. Returned mode food, provider vercel, model openai/gpt-5.4-mini, and Access-Control-Allow-Origin https://talayw.github.io.
+- Food was identified as chicken rice with component suggestions. Raw component areas total 105; the UI renormalizes only classified food areas and marks excluded/unknown items. All estimated weights were null. This is not validated area segmentation, nutrient measurement, or classification accuracy.
+- Label POST at 20:28:28 Asia/Bangkok: HTTP 200 in 6.82 seconds. Returned mode label with the same provider, model, and correct GitHub Pages CORS origin.
+- Used a clearly marked synthetic label (not a real product), with visibly readable Thai and ASCII numerals: นมตัวอย่างกินดี; serving 200 ml; 2 servings/package; nutrition basis per_100ml.
+- All eight numeric fields matched the fixture: energy 50 kcal, protein 3.2 g, carbohydrate 4.8 g, sugars 4.8 g, fat 2 g, saturated fat 1.2 g, sodium 40 mg, fiber 0 g. Ingredients stated cow milk and the allergen statement identified milk.
+- Raw OCR prose contained a minor transcription error (สมมติ read as สมบัติ in the lower disclaimer); numeric/basis checks passed, not a claim of fully exact OCR.
+- The earlier isolated browser manual-label check verified that consuming 200 ml yields 100 kcal and 6.4 g protein, with basis and values retained after reload/edit. This live round verified API responses, not a new browser save flow or physical-phone camera flow.
+- No new Android/iPhone camera test, independent model accuracy benchmark, or commercial-label accuracy evaluation. Documentation-only update; no additional automated tests run. Latest prior software suite remains 70/70 passed.
