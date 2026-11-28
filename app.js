@@ -260,7 +260,7 @@ function normalizeProfile(profile) {
   return {
     name: String(profile?.name || "").slice(0, 40), grade: String(profile?.grade || "").slice(0, 20),
     school: String(profile?.school || "").slice(0, 80),
-    age: nullableNumber(profile?.age, 1, 18),
+    age: nullableNumber(profile?.age, 1, 100),
     sex: ["male", "female"].includes(profile?.sex) ? profile.sex : "",
     weightKg: nullableNumber(profile?.weightKg, 1, 250),
     waterCupMl: nullableNumber(profile?.waterCupMl, 50, 1000) ?? DEFAULT_PROFILE.waterCupMl
@@ -1097,8 +1097,9 @@ async function preparePhoto(file) {
   if (file.size > 20 * 1024 * 1024) throw new Error("รูปใหญ่เกิน 20 MB กรุณาเลือกรูปที่เล็กลง");
   const image = await fileToImage(file);
   try {
-    let analysis = canvasImage(image, 1600, .86);
-    if (analysis.length > 1550000) analysis = canvasImage(image, 1600, .72);
+    const photoSide = recordMode() === "label" ? 2000 : 1600;
+    let analysis = canvasImage(image, photoSide, .86);
+    if (analysis.length > 1550000) analysis = canvasImage(image, photoSide, .72);
     if (analysis.length > 1550000) analysis = canvasImage(image, 1280, .68);
     if (analysis.length > 1600000) throw new Error("รูปยังใหญ่เกินไป กรุณาถ่ายใกล้เฉพาะอาหารหรือฉลาก");
     return { analysis, thumbnail: canvasImage(image, 480, .68) };

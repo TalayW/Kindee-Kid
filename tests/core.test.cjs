@@ -46,6 +46,11 @@ test("profile patches preserve identity and measuring cup setting without exposi
   assert.equal(h.context.window.KindeeApp.getSnapshot().profile.age, 9);
   assert.equal(h.context.normalizeProfile({ waterCupMl: "" }).waterCupMl, 200);
   assert.equal(h.context.normalizeProfile({ waterCupMl: 4000 }).waterCupMl, 200);
+  const adult = h.context.window.KindeeApp.updateProfile({ age: 45, grade: "ผู้ใหญ่/กรรมการ" });
+  assert.equal(adult.age, 45);
+  assert.equal(adult.grade, "ผู้ใหญ่/กรรมการ");
+  assert.equal(JSON.parse(h.storage.get("kindee:profile:v1")).age, 45);
+  assert.equal(h.context.normalizeProfile({ age: 101 }).age, null);
 });
 
 test("demo data never overwrites an existing meal or water log and remains marked through normalization", async () => {

@@ -16,6 +16,7 @@
     <input type="file" id="nativeCameraFile" accept="image/*" capture="environment" hidden aria-label="ถ่ายภาพด้วยกล้องของเครื่อง">
     <input type="file" id="galleryPhotoFile" accept="image/*" hidden aria-label="เลือกภาพจากคลัง">
     <section id="kindeeCameraPanel" class="kindee-camera-panel" aria-label="กล้องก่อนถ่าย" hidden>
+      <p id="cameraFocusTip" class="camera-local-note">ถ้ากล้องหลังไม่ชัด ให้เพิ่มแสงและถอยออกเล็กน้อย หรือกดสลับกล้อง / ใช้กล้องมือถือแทน</p>
       <div class="camera-panel-heading"><strong id="cameraPreviewTitle">จัดจานอาหารให้อยู่ในภาพ</strong><button type="button" id="closeCameraButton" class="button button-ghost">ปิดกล้อง</button></div>
       <div class="camera-viewfinder"><video id="foodCameraVideo" autoplay muted playsinline aria-label="ภาพจากกล้องก่อนถ่าย"></video><div class="camera-guide" aria-hidden="true"></div></div>
       <button type="button" id="resumeCameraButton" class="button button-secondary camera-resume" hidden>แตะเพื่อเริ่มภาพจากกล้อง</button>
@@ -67,6 +68,10 @@
     mount.querySelector("#cameraPreviewTitle").textContent = mode === "label" ? "จัดฉลากให้ตรงและอ่านได้ชัด" : "จัดจานอาหารให้อยู่ในภาพ";
     video.setAttribute("aria-label", mode === "label" ? "ภาพฉลากจากกล้องก่อนถ่าย" : "ภาพอาหารจากกล้องก่อนถ่าย");
     openButton.disabled = nativeButton.disabled = galleryButton.disabled = mode === "manual";
+    nativeButton.textContent = mode === "label" ? "📱 กล้องมือถือ (แนะนำสำหรับฉลาก)" : "📱 กล้องของเครื่อง";
+    mount.querySelector("#cameraFocusTip").textContent = mode === "label"
+      ? "ถ้ากล้องหลังถ่ายตัวหนังสือเบลอ ให้เพิ่มแสง ถอยออกเล็กน้อย รอให้โฟกัส หรือสลับกล้องหน้า หากยังไม่ชัดให้ใช้ ‘กล้องมือถือ’ ด้านบน"
+      : "ถ้าภาพไม่ชัด ให้เพิ่มแสง รอให้โฟกัส หรือสลับกล้องหน้า–หลังได้";
   }
   function stopTracks() {
     playbackAttempt += 1;
@@ -98,7 +103,7 @@
   }
   async function requestStream(epoch) {
     try {
-      return await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: desiredFacing }, width: { ideal: 1600 }, height: { ideal: 1200 } }, audio: false });
+      return await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: desiredFacing }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
     } catch (error) {
       // Some older mobile cameras reject even ideal constraints. A plain-video retry is safe.
       if (epoch !== cameraEpoch || document.hidden) throw error;
@@ -115,7 +120,7 @@
     playbackTimer = null;
     resumeButton.hidden = true;
     switchButton.disabled = false;
-    message(mode === "label" ? "กล้องพร้อมแล้ว จัดฉลากให้ตรง ตัวหนังสือชัด แล้วกดถ่ายภาพนี้" : "กล้องพร้อมแล้ว จัดอาหารให้เห็นทั้งจาน แล้วกดถ่ายภาพนี้", "success");
+    message(mode === "label" ? "กล้องพร้อมแล้ว รอให้ตัวหนังสือคมก่อนถ่าย หากเบลอให้ถอยกล้องออกหรือใช้กล้องมือถือ" : "กล้องพร้อมแล้ว จัดอาหารให้เห็นทั้งจาน แล้วกดถ่ายภาพนี้", "success");
     return true;
   }
   function playPreview(epoch) {
@@ -174,6 +179,14 @@
         return;
       }
       stream = acquired;
+      // Continuous focus is optional, and must never block capture.
+      try {
+        const track = stream.getVideoTracks()[0];
+        const modes = track?.getCapabilities?.().focusMode;
+        if (Array.isArray(modes) && modes.includes("continuous") && typeof track.applyConstraints === "function") {
+          Promise.resolve(track.applyConstraints({ advanced: [{ focusMode: "continuous" }] })).catch(() => {});
+        }
+      } catch (_) { /* Focus control unsupported; native camera remains available. */ }
       video.onloadedmetadata = video.onloadeddata = video.oncanplay = video.onplaying = () => updatePreviewReady(epoch);
       video.srcObject = stream;
       stream.getVideoTracks()[0]?.addEventListener("ended", () => {
@@ -225,7 +238,8 @@
     const selectedMode = currentMode();
     shutter.disabled = true;
     try {
-      const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+      const maxSide = selectedMode === "label" ? 2000 : 1600;
+      const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
       canvas.height = Math.max(1, Math.round(video.videoHeight * scale));

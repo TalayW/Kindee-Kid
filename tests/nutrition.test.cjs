@@ -11,6 +11,8 @@ test('Thai DRI keeps age and sex specific targets rather than adult label RDI', 
   assert.equal(n.targets({ age: 12, sex: 'female' }).protein_g, 40);
   assert.equal(n.targets({ age: 12, sex: 'female' }).energy_kcal, 1650);
   assert.equal(n.targets({ age: 13, sex: 'female' }), null);
+  assert.equal(n.targets({ age: 35, sex: 'female' }), null, 'adult demo must not reuse child DRI values');
+  assert.equal(n.targets({ age: 80, sex: 'male' }), null);
   assert.equal(n.targets({ age: 9, sex: '' }), null);
   assert.equal(n.targets({ age: null, sex: 'male' }), null);
 });
