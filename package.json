@@ -10,7 +10,7 @@
     "test:browser": "node tests/camera.browser.cjs && node tests/integration.browser.cjs && node tests/offline.browser.cjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "devDependencies": {
     "playwright": "1.62.1"

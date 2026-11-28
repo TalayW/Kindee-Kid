@@ -1,5 +1,7 @@
 "use strict";
 
+const { resolveAIProvider } = require("../lib/ai-provider.js");
+
 const GROUP_KEYS = ["protein", "starch", "veg", "fruit", "fat"];
 const CONFIDENCE = ["low", "medium", "high"];
 const NUTRIENT_KEYS = ["energy_kcal", "protein_g", "carbohydrate_g", "sugars_g", "fat_g", "saturated_fat_g", "sodium_mg", "fiber_g"];
@@ -151,16 +153,32 @@ function normalizeLabel(raw) {
   out.overall_confidence = raw.overall_confidence;
   return out;
 }
-async function callOpenAI({ image, mealType, mode = "food" }, { timeoutMs = AI_TIMEOUT_MS } = {}) {
-  if (!process.env.OPENAI_API_KEY) throw apiError(503, "ai_not_configured", "ยังไม่ได้เชื่อมบริการ AI กรุณาให้ผู้ดูแลตั้งค่าระบบหลังบ้าน");
+async function upstreamFailure(response) {
+  let payload;
+  try { payload = typeof response.json === "function" ? await response.json() : null; } catch { payload = null; }
+  const codes = new Set([payload?.error?.code, payload?.error?.type, payload?.code, payload?.type].filter((v) => typeof v === "string"));
+  // Never relay provider messages, action URLs, account details, or credentials
+  // to the browser. These stable codes let the UI explain the actual blocker.
+  if (codes.has("customer_verification_required")) return apiError(503, "ai_verification_required", "บริการ AI ยังรอการยืนยันบัญชี กรุณาให้ผู้ดูแลยืนยันบัญชีใน Vercel AI Gateway");
+  if (codes.has("quota_for_entity_exceeded")) return apiError(503, "ai_budget_exceeded", "การวิเคราะห์ AI ถึงวงเงินที่ตั้งไว้แล้ว กรุณาให้ผู้ดูแลตรวจสอบวงเงินบริการ");
+  if (codes.has("insufficient_funds") || codes.has("insufficient_quota")) return apiError(503, "ai_credits_exhausted", "เครดิตบริการ AI ไม่เพียงพอ กรุณาให้ผู้ดูแลตรวจสอบเครดิตบริการ");
+  if (response.status === 401) return apiError(503, "ai_auth_failed", "การเชื่อมต่อบัญชีบริการ AI ไม่ผ่าน กรุณาให้ผู้ดูแลตรวจสอบการตั้งค่าบริการ");
+  if (response.status === 403) return apiError(503, "ai_access_denied", "บัญชีบริการ AI ยังไม่มีสิทธิ์ใช้งานนี้ กรุณาให้ผู้ดูแลตรวจสอบสิทธิ์บริการ");
+  if (response.status === 402) return apiError(503, "ai_payment_required", "บริการ AI ถูกจำกัดด้านเครดิตหรือวงเงิน กรุณาให้ผู้ดูแลตรวจสอบบัญชีบริการ");
+  return apiError(response.status === 429 ? 429 : 502, response.status === 429 ? "ai_busy" : "ai_unavailable", "บริการ AI ใช้งานไม่ได้ชั่วคราว กรุณาลองใหม่ภายหลังหรือกรอกข้อมูลเอง");
+}
+async function callOpenAI({ image, mealType, mode = "food" }, { timeoutMs = AI_TIMEOUT_MS, req } = {}) {
+  const provider = resolveAIProvider(req);
+  if (!provider.valid) throw apiError(503, "ai_configuration_invalid", "การตั้งค่าบริการ AI ไม่ถูกต้อง กรุณาให้ผู้ดูแลตรวจสอบระบบหลังบ้าน");
+  if (!provider.configured) throw apiError(503, "ai_not_configured", "ยังไม่ได้เชื่อมบริการ AI กรุณาให้ผู้ดูแลตั้งค่าระบบหลังบ้าน");
   if (!["food", "label"].includes(mode)) throw apiError(400, "invalid_mode", "เลือกวิธีวิเคราะห์ภาพอาหารหรือฉลาก");
-  const model = String(process.env.OPENAI_MODEL || "gpt-5.4-mini").trim();
+  const model = provider.model;
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeoutMs);
   const mealLabels = { breakfast: "เช้า", lunch: "กลางวัน", dinner: "เย็น", snack: "อาหารว่าง" };
   try {
-    const response = await fetch("https://api.openai.com/v1/responses", {
+    const response = await fetch(provider.endpoint, {
       method: "POST", signal: controller.signal,
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + process.env.OPENAI_API_KEY },
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + provider.token },
       body: JSON.stringify({ model, store: false, max_output_tokens: mode === "label" ? 4500 : 3500,
         instructions: mode === "label" ? LABEL_INSTRUCTIONS : FOOD_INSTRUCTIONS,
         input: [{ role: "user", content: [
@@ -170,11 +188,11 @@ async function callOpenAI({ image, mealType, mode = "food" }, { timeoutMs = AI_T
         text: { format: { type: "json_schema", name: mode === "label" ? "kindee_nutrition_label" : "kindee_thai_five_groups", strict: true, schema: mode === "label" ? LABEL_ANALYSIS_SCHEMA : FOOD_ANALYSIS_SCHEMA } }
       })
     });
-    if (!response.ok) throw apiError(response.status === 429 ? 429 : 502, response.status === 429 ? "ai_busy" : "ai_unavailable", "บริการ AI ใช้งานไม่ได้ชั่วคราว กรุณาลองใหม่ภายหลังหรือกรอกข้อมูลเอง");
+    if (!response.ok) throw await upstreamFailure(response);
     const payload = await response.json().catch(() => { throw invalidResponse(); });
     let raw; try { raw = JSON.parse(extractOutputText(payload)); } catch (error) { if (error.statusCode) throw error; throw invalidResponse(); }
     const analysis = mode === "label" ? normalizeLabel(raw) : normalizeAnalysis(raw);
-    analysis._meta = { model, generatedAt: new Date().toISOString(), storageRequested: false, mode };
+    analysis._meta = { model, provider: provider.provider, generatedAt: new Date().toISOString(), storageRequested: false, mode };
     return analysis;
   } catch (error) {
     if (controller.signal.aborted || error?.name === "AbortError") throw apiError(504, "ai_timeout", "AI ใช้เวลานานเกินไป กรุณาลองใหม่หรือกรอกข้อมูลเอง");
@@ -193,7 +211,7 @@ async function handler(req, res) {
     const mode = body.mode === undefined ? "food" : body.mode;
     if (!["food", "label"].includes(mode)) return send(res, 400, { code: "invalid_mode", error: "โหมดนี้ไม่ใช้บริการวิเคราะห์ภาพ" });
     if (rateLimited(req)) { res.setHeader("Retry-After", "3600"); return send(res, 429, { code: "rate_limited", error: "ครบจำนวนการวิเคราะห์ชั่วคราวแล้ว กรุณารอและลองใหม่ภายหลัง" }); }
-    const analysis = await callOpenAI({ image: body.image, mealType: body.mealType, mode });
+    const analysis = await callOpenAI({ image: body.image, mealType: body.mealType, mode }, { req });
     return send(res, 200, { mode, analysis });
   } catch (error) {
     const status = [400, 413, 422, 429, 502, 503, 504].includes(error.statusCode) ? error.statusCode : 500;

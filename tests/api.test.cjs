@@ -25,7 +25,8 @@ function label() { return {
   nutrition_basis: "per_serving", energy_kcal: 120, protein_g: 6, carbohydrate_g: 12, sugars_g: 0, fat_g: null, saturated_fat_g: null, sodium_mg: 80, fiber_g: null,
   ingredients_text: "นม", allergens_text: "มีนม", unreadable_fields: ["fat_g", "saturated_fat_g", "fiber_g"], overall_confidence: "medium"
 }; }
-function env(t, values = { OPENAI_API_KEY: "test-key-only", OPENAI_MODEL: undefined, ALLOWED_ORIGINS: undefined }) {
+function env(t, overrides = {}) {
+  const values = { OPENAI_API_KEY: "test-key-only", OPENAI_MODEL: undefined, ALLOWED_ORIGINS: undefined, AI_PROVIDER: undefined, AI_GATEWAY_API_KEY: undefined, AI_GATEWAY_MODEL: undefined, VERCEL_OIDC_TOKEN: undefined, VERCEL: undefined, ...overrides };
   for (const [key, value] of Object.entries(values)) { const old = process.env[key]; if (value === undefined) delete process.env[key]; else process.env[key] = value; t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; }); }
   t.mock.method(console, "error", () => {});
 }
@@ -129,7 +130,7 @@ test("method and missing configuration errors are explicit and never return fake
 test("provider failures never echo upstream secrets or account messages", async (t) => {
   env(t); t.mock.method(global, "fetch", async () => ({ ok: false, status: 401, json: async () => ({ error: { message: "secret-account-info" } }) }));
   const response = res(); await handler(req(), response);
-  assert.equal(response.statusCode, 502); assert.ok(!response.body.includes("secret-account-info"));
+  assert.equal(response.statusCode, 503); assert.equal(JSON.parse(response.body).code, "ai_auth_failed"); assert.ok(!response.body.includes("secret-account-info"));
   assert.throws(() => helper.extractOutputText({ output: [{ content: [{ type: "refusal", refusal: "private-detail" }] }] }), (e) => e.statusCode === 422 && !e.message.includes("private-detail"));
   assert.throws(() => helper.extractOutputText({ status: "incomplete", output_text: "{}" }), (e) => e.statusCode === 502);
 });
@@ -156,4 +157,94 @@ test("per-instance rate guard stops repeat requests without contacting the provi
 test("health reports modes and configuration without key disclosure", (t) => {
   env(t); const response = res(); health({}, response);
   const data = JSON.parse(response.body); assert.equal(data.aiConfigured, true); assert.equal(data.model, "gpt-5.4-mini"); assert.deepEqual(data.modes, ["food", "label"]); assert.ok(!response.body.includes("test-key-only"));
+});
+
+test("Gateway food and label requests use the current invocation OIDC token and preserve the Responses contract", async (t) => {
+  env(t, { AI_PROVIDER: "vercel", AI_GATEWAY_MODEL: "openai/gpt-5.4-mini", VERCEL: "1", VERCEL_OIDC_TOKEN: "stale-env-token" });
+  const authorizations = [];
+  t.mock.method(global, "fetch", async (url, options) => {
+    assert.equal(url, "https://ai-gateway.vercel.sh/v1/responses");
+    authorizations.push(options.headers.Authorization);
+    const body = JSON.parse(options.body), isLabel = body.text.format.name === "kindee_nutrition_label";
+    assert.equal(body.model, "openai/gpt-5.4-mini"); assert.equal(body.store, false); assert.equal(body.text.format.strict, true);
+    assert.equal(body.input[0].content[1].image_url, IMAGE);
+    if (isLabel) assert.equal(body.input[0].content[1].detail, "high");
+    return { ok: true, json: async () => ({ output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify(isLabel ? label() : food()) }] }] }) };
+  });
+  for (const [mode, token] of [["food", "first-request-token"], ["label", "rotated-request-token"]]) {
+    const request = req({ body: { image: IMAGE, mode } }); request.headers["x-vercel-oidc-token"] = token;
+    const response = res(); await handler(request, response);
+    assert.equal(response.statusCode, 200);
+    const result = JSON.parse(response.body); assert.equal(result.mode, mode); assert.equal(result.analysis._meta.provider, "vercel");
+    assert.ok(!response.body.includes(token)); assert.ok(!response.body.includes("stale-env-token"));
+  }
+  assert.deepEqual(authorizations, ["Bearer first-request-token", "Bearer rotated-request-token"]);
+});
+
+test("Gateway API key takes precedence and an invalid credential never falls back to another token or provider", async (t) => {
+  env(t, { AI_PROVIDER: "vercel", VERCEL: "1", AI_GATEWAY_API_KEY: "gateway-test-key", VERCEL_OIDC_TOKEN: "env-token" });
+  const fetch = t.mock.method(global, "fetch", async (url, options) => {
+    assert.equal(url, "https://ai-gateway.vercel.sh/v1/responses");
+    assert.equal(options.headers.Authorization, "Bearer gateway-test-key");
+    return { ok: false, status: 401, json: async () => ({ error: { message: "gateway-test-key private-account" } }) };
+  });
+  const request = req(); request.headers["x-vercel-oidc-token"] = "request-token";
+  const response = res(); await handler(request, response);
+  assert.equal(response.statusCode, 503); assert.equal(JSON.parse(response.body).code, "ai_auth_failed");
+  assert.equal(fetch.mock.callCount(), 1); assert.ok(!response.body.includes("gateway-test-key")); assert.ok(!response.body.includes("private-account"));
+});
+
+test("local Gateway uses its environment token and does not trust a caller-supplied Vercel header", async (t) => {
+  env(t, { AI_PROVIDER: "vercel", VERCEL_OIDC_TOKEN: "local-env-token" });
+  const fetch = t.mock.method(global, "fetch", async (_url, options) => {
+    assert.equal(options.headers.Authorization, "Bearer local-env-token");
+    return { ok: true, json: async () => ({ output_text: JSON.stringify(food()) }) };
+  });
+  const request = req(); request.headers["x-vercel-oidc-token"] = "untrusted-request-token";
+  const response = res(); await handler(request, response); assert.equal(response.statusCode, 200);
+  delete process.env.VERCEL_OIDC_TOKEN;
+  const missing = res(); await handler(request, missing);
+  assert.equal(missing.statusCode, 503); assert.equal(JSON.parse(missing.body).code, "ai_not_configured");
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("explicit Gateway or invalid provider cannot silently use the existing OpenAI key", async (t) => {
+  env(t, { AI_PROVIDER: "vercel" }); const fetch = mockResponse(t, food());
+  const missing = res(); await handler(req(), missing);
+  assert.equal(missing.statusCode, 503); assert.equal(JSON.parse(missing.body).code, "ai_not_configured");
+  process.env.AI_PROVIDER = "invalid-private-value";
+  const invalid = res(); await handler(req(), invalid);
+  assert.equal(invalid.statusCode, 503); assert.equal(JSON.parse(invalid.body).code, "ai_configuration_invalid");
+  assert.ok(!invalid.body.includes("invalid-private-value")); assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("Gateway verification, credit, budget, permission and rate blockers return distinct safe errors", async (t) => {
+  env(t, { AI_PROVIDER: "vercel", AI_GATEWAY_API_KEY: "gateway-test-key" });
+  let upstream;
+  t.mock.method(global, "fetch", async () => ({ ok: false, status: upstream.status, json: async () => ({ error: { ...upstream.error, message: "private-account-info", action_url: "https://private.example/secret" } }) }));
+  for (const [status, error, code, expectedStatus] of [
+    [403, { code: "customer_verification_required" }, "ai_verification_required", 503],
+    [402, { type: "insufficient_funds" }, "ai_credits_exhausted", 503],
+    [402, { code: "quota_for_entity_exceeded" }, "ai_budget_exceeded", 503],
+    [402, {}, "ai_payment_required", 503],
+    [403, {}, "ai_access_denied", 503],
+    [401, {}, "ai_auth_failed", 503],
+    [429, {}, "ai_busy", 429]
+  ]) {
+    upstream = { status, error };
+    const response = res(); await handler(req(), response);
+    assert.equal(response.statusCode, expectedStatus); assert.equal(JSON.parse(response.body).code, code);
+    assert.ok(!response.body.includes("private-account-info")); assert.ok(!response.body.includes("private.example")); assert.ok(!response.body.includes("gateway-test-key"));
+  }
+});
+
+test("Gateway health uses request-time configuration and never reveals credentials or claims a live inference", (t) => {
+  env(t, { AI_PROVIDER: "vercel", VERCEL: "1" });
+  const request = req(); request.headers["x-vercel-oidc-token"] = "health-secret-token";
+  const response = res(); health(request, response);
+  const data = JSON.parse(response.body);
+  assert.equal(data.aiConfigured, true); assert.equal(data.provider, "vercel"); assert.equal(data.model, "openai/gpt-5.4-mini");
+  assert.deepEqual(data.modes, ["food", "label"]); assert.ok(!response.body.includes("health-secret-token"));
+  assert.equal(data.liveRequestVerified, undefined);
+  const missing = res(); health({}, missing); assert.equal(JSON.parse(missing.body).aiConfigured, false);
 });
