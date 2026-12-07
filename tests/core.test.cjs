@@ -12,7 +12,7 @@ function harness() {
   const makeNode = () => ({
     value: "", textContent: "", innerHTML: "", dataset: {}, files: [], children: [], listeners: new Map(),
     classList: { add() {}, remove() {}, toggle() {} }, style: { setProperty() {} },
-    appendChild(child) { this.children.push(child); }, setAttribute() {}, removeAttribute() {}, reset() {}, focus() {},
+    appendChild(child) { this.children.push(child); }, after() {}, setAttribute() {}, removeAttribute() {}, reset() {}, focus() {},
     addEventListener(name, handler) { this.listeners.set(name, handler); }
   });
   const document = { querySelector(selector) { if (!nodes.has(selector)) nodes.set(selector, makeNode()); return nodes.get(selector); }, querySelectorAll() { return []; }, createElement: makeNode };
@@ -91,6 +91,88 @@ test("label text and nullable nutrients survive entry serialization without crea
   assert.deepEqual(plain(context.normalizeEntry(plain(entry)).label), plain(entry.label));
   const invalid = context.normalizeLabel({ ...sampleLabel(), protein_g: "", energy_kcal: -10, consumed_quantity: "" });
   assert.equal(invalid.protein_g, null); assert.equal(invalid.energy_kcal, null); assert.equal(invalid.consumed_quantity, null);
+});
+
+test("legacy structured labels without a valid mode are recovered for review without inferring an amount", () => {
+  const { context } = harness();
+  const input = { id: "old-label", name: "นมเดิม", label: { ...sampleLabel(), carbohydrate_g: 12, servings_per_container: 2 }, groups: { protein: 3 }, note: "บันทึกเก่า" };
+  const migrated = context.normalizeEntry(input);
+  assert.equal(migrated.mode, "label"); assert.equal(migrated.source, "label");
+  assert.equal(migrated.label.protein_g, 8); assert.equal(migrated.label.carbohydrate_g, 12);
+  assert.equal(migrated.label.sugars_g, 0); assert.equal(migrated.label.fat_g, null);
+  assert.equal(migrated.label.servings_per_container, 2); assert.equal(migrated.label.consumed_quantity, null);
+  assert.equal(migrated.label.user_confirmed, false);
+  assert.equal(migrated.note, "บันทึกเก่า"); assert.equal(migrated.label.raw_text, input.label.raw_text);
+  assert.deepEqual(plain(migrated.groups), { protein: 0, starch: 0, veg: 0, fruit: 0, fat: 0 });
+  assert.deepEqual(plain(context.normalizeEntry(plain(migrated))), plain(migrated));
+});
+
+test("legacy OCR text remains reviewable without extracting unverified protein or inventing a serving basis", () => {
+  const { context } = harness();
+  const entry = context.normalizeEntry({ id: "ocr-text-only", name: "ฉลากเก่า", source: "ocr", label: { raw_text: "โปรตีน 8 กรัม คาร์โบไฮเดรต 12 กรัม", serving_size_text: "200 มล." } });
+  assert.equal(entry.mode, "label"); assert.equal(entry.label.raw_text, "โปรตีน 8 กรัม คาร์โบไฮเดรต 12 กรัม");
+  assert.equal(entry.label.protein_g, null); assert.equal(entry.label.carbohydrate_g, null);
+  assert.equal(entry.label.nutrition_basis, "unknown"); assert.equal(entry.label.consumed_quantity, null);
+  assert.equal(entry.label.consumed_unit, ""); assert.equal(entry.label.user_confirmed, false);
+});
+
+test("legacy inference never overrides explicit record modes or mistakes a generic caption for a label", () => {
+  const { context } = harness();
+  for (const mode of ["food", "manual"]) {
+    const entry = context.normalizeEntry({ mode, label: sampleLabel() });
+    assert.equal(entry.mode, mode); assert.equal(entry.label, null);
+  }
+  const sourceMode = context.normalizeEntry({ mode: "old-ocr", source: "label", label: { ...sampleLabel(), consumed_quantity: .5 } });
+  assert.equal(sourceMode.mode, "label"); assert.equal(sourceMode.label.user_confirmed, true);
+  assert.equal(sourceMode.label.consumed_quantity, .5);
+  for (const label of [null, [], "ฉลาก", {}, { caption: "รูปอาหาร" }, { product_name: "ข้อความทั่วไป" }]) {
+    const entry = context.normalizeEntry({ name: "อาหารเดิม", label });
+    assert.equal(entry.mode, "food"); assert.equal(entry.label, null);
+  }
+});
+
+test("manual nutrient hints retain each known metric, printed zero and source when other nutrients are missing", () => {
+  const h = harness(), { context, nodes } = h;
+  context.document.getElementById = (id) => context.document.querySelector("#" + id);
+  context.window.KindeeNutrition = require("../nutrition.js");
+  context.window.KindeeApp.setManualItems([
+    { id: "partial-protein", name: "ตัวอย่างโปรตีน", quantity: 1, unit: "ชิ้น", nutrition_basis: "per_unit", nutrition: { energy_kcal: null, protein_g: 8, carbohydrate_g: 12, fat_g: 0, fiber_g: null }, source_url: "https://example.org/label-a", source_label: "ฉลากตัวอย่าง A" },
+    { id: "partial-energy", name: "ตัวอย่างพลังงาน", quantity: 1, unit: "ชิ้น", nutrition_basis: "per_unit", nutrition: { energy_kcal: 120, protein_g: null, carbohydrate_g: 20, fat_g: 3, fiber_g: 1 }, source_url: "https://example.org/label-b", source_label: "ฉลากตัวอย่าง B" }
+  ]);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "manual-entry.js"), "utf8"), context, { filename: "manual-entry.js" });
+  const html = nodes.get("#manualItemsList").innerHTML;
+  assert.match(html, /โปรตีน 8 กรัม/); assert.match(html, /คาร์โบไฮเดรต 12 กรัม/); assert.match(html, /ไขมัน 0 กรัม/);
+  assert.match(html, /พลังงาน 120 kcal/); assert.match(html, /คาร์โบไฮเดรต 20 กรัม/); assert.match(html, /ใยอาหาร 1 กรัม/);
+  assert.match(html, /ยังไม่ทราบ: พลังงาน · ใยอาหาร/); assert.match(html, /ยังไม่ทราบ: โปรตีน/);
+  assert.doesNotMatch(html, /พลังงาน 0 kcal|โปรตีน 0 กรัม/);
+  assert.match(html, /ค่าประมาณสำหรับปริมาณที่บันทึก/);
+  assert.match(html, /href="https:\/\/example\.org\/label-a"/); assert.match(html, /ฉลากตัวอย่าง B/);
+});
+
+test("manual group changes keep invalidation semantics and explain clearing a prior AI review", () => {
+  const h = harness(), notices = [];
+  h.context.showToast = (message) => notices.push(message);
+  h.context.document.querySelector("#aiMeta").value = JSON.stringify({ assisted: true, userConfirmed: true });
+  h.context.invalidateAiForManualPortions();
+  assert.equal(h.nodes.get("#aiMeta").value, "");
+  assert.equal(h.events.at(-1).type, "kindee:ai-reset"); assert.equal(h.events.at(-1).detail.reason, "manual-portions");
+  assert.match(notices[0], /ผล AI และน้ำหนักเดิมถูกล้าง/); assert.match(notices[0], /ตรวจอาหารและน้ำหนักอีกครั้ง/);
+  h.context.invalidateAiForManualPortions(); assert.equal(notices.length, 1);
+  h.context.window.KindeeAI = { hasPendingFoodReview: () => true };
+  h.context.invalidateAiForManualPortions(); assert.equal(notices.length, 2);
+});
+
+test("the public edit action delegates to the existing meal editor without changing stored labels", () => {
+  const h = harness();
+  assert.equal(h.context.window.KindeeApp.editEntry, h.context.editEntry);
+  const label = { ...sampleLabel(), consumed_quantity: 1 };
+  h.setEntries({ "2026-11-25": day({ id: "repair-label", mode: "label", name: "นมที่บันทึก", label }) });
+  h.context.switchRoute = () => {};
+  h.context.window.KindeeApp.editEntry("2026-11-25", "breakfast", "repair-label");
+  assert.equal(h.nodes.get("#editingId").value, "repair-label");
+  assert.equal(h.context.window.KindeeApp.getLabelDraft().protein_g, 8);
+  const loaded = h.events.find((event) => event.type === "kindee:record-loaded");
+  assert.equal(loaded.detail.mode, "label"); assert.equal(loaded.detail.label.consumed_quantity, 1);
 });
 
 test("manual quantities, optional grams, sources and unknown nutrients survive save/import normalization", () => {

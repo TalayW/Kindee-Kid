@@ -106,14 +106,28 @@
   function nutritionHint(item) {
     const info = window.KindeeNutrition?.manualNutrition?.(item);
     const ref = window.KindeeNutrition?.foodReference?.(item);
-    if (!info || info.nutrition.energy_kcal === null || info.nutrition.protein_g === null) {
-      return `<p class="tiny muted">${escape(info?.reason || "ยังไม่มีค่าสารอาหารที่ยืนยันจากฉลากหรือแหล่งอ้างอิงสำหรับรายการนี้")}${ref ? ` • มีข้อมูลอ้างอิง ${escape(ref.name)} แต่ยังต้องระบุปริมาณที่กินจริง` : ""}</p>`;
+    const metrics = [
+      ["energy_kcal", "พลังงาน", "kcal"], ["protein_g", "โปรตีน", "กรัม"],
+      ["carbohydrate_g", "คาร์โบไฮเดรต", "กรัม"], ["fat_g", "ไขมัน", "กรัม"], ["fiber_g", "ใยอาหาร", "กรัม"]
+    ];
+    const known = [], missing = [];
+    for (const [key, name, unit] of metrics) {
+      const value = number(info?.nutrition?.[key]);
+      if (value !== null && value >= 0) known.push(`${name} ${display(value)} ${unit}`);
+      else missing.push(name);
     }
-    const sourceLink = /^https?:\/\//.test(info.sourceUrl || "")
-      ? `<a href="${escape(info.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escape(info.sourceLabel || "ดูแหล่งอ้างอิง")}</a>`
-      : escape(info.sourceLabel || "ข้อมูลที่ระบุ");
-    const portionNote = info.referencePortion ? `<p class="tiny muted">${escape(ref?.portion?.note || "ใช้ขนาดอ้างอิงโดยประมาณ ปรับน้ำหนักให้ตรงอาหารจริง")}</p>` : "";
-    return `<p class="tiny"><strong>ประมาณ ${display(info.nutrition.energy_kcal)} kcal · โปรตีน ${display(info.nutrition.protein_g)} กรัม</strong></p><p class="tiny muted">อ้างอิง ${sourceLink}</p>${portionNote}`;
+    const sourceUrl = info?.sourceUrl || item.source_url || ref?.sourceUrl || "";
+    const sourceLabel = info?.sourceLabel || item.source_label || ref?.sourceName || "";
+    const sourceLink = /^https?:\/\//.test(sourceUrl)
+      ? `<a href="${escape(sourceUrl)}" target="_blank" rel="noopener noreferrer">${escape(sourceLabel || "ดูแหล่งอ้างอิง")}</a>`
+      : escape(sourceLabel);
+    const sourceNote = sourceLink ? `<p class="tiny muted">อ้างอิง ${sourceLink}</p>` : "";
+    const portionNote = info?.referencePortion ? `<p class="tiny muted">${escape(ref?.portion?.note || "ใช้ขนาดอ้างอิงโดยประมาณ ปรับน้ำหนักให้ตรงอาหารจริง")}</p>` : "";
+    if (!known.length) {
+      return `<p class="tiny muted">${escape(info?.reason || "ยังไม่มีค่าสารอาหารที่ยืนยันจากฉลากหรือแหล่งอ้างอิงสำหรับรายการนี้")}${ref ? ` • มีข้อมูลอ้างอิง ${escape(ref.name)} แต่ยังต้องระบุปริมาณที่กินจริง` : ""}</p>${sourceNote}${portionNote}`;
+    }
+    const missingNote = missing.length ? `<p class="tiny muted">ยังไม่ทราบ: ${escape(missing.join(" · "))} — ข้อมูลที่ขาดไม่ใช่ศูนย์</p>` : "";
+    return `<p class="tiny"><strong>ค่าประมาณสำหรับปริมาณที่บันทึก: ${escape(known.join(" · "))}</strong></p>${missingNote}${sourceNote}${portionNote}`;
   }
   function renderItems(items = window.KindeeApp.getManualItems()) {
     list.innerHTML = items.map((item, index) => `<article class="manual-item" data-manual-id="${escape(item.id)}">

@@ -12,6 +12,8 @@
   };
   const GROUP_KEYS = ["protein", "starch", "veg", "fruit", "fat"];
   const NUTRIENTS = { energy_kcal: ["พลังงาน", "กิโลแคลอรี"], protein_g: ["โปรตีน", "กรัม"], carbohydrate_g: ["คาร์โบไฮเดรต", "กรัม"], sugars_g: ["น้ำตาล", "กรัม"], fat_g: ["ไขมัน", "กรัม"], saturated_fat_g: ["ไขมันอิ่มตัว", "กรัม"], sodium_mg: ["โซเดียม", "มิลลิกรัม"], fiber_g: ["ใยอาหาร", "กรัม"] };
+  const PREVIEW_MAIN_KEYS = ["energy_kcal", "protein_g", "carbohydrate_g", "fat_g", "fiber_g"];
+  const PREVIEW_EXTRA_KEYS = ["sugars_g", "sodium_mg", "saturated_fat_g"];
   const BASES = { per_serving: "ต่อหนึ่งหน่วยบริโภค", per_100g: "ต่อ 100 กรัม", per_100ml: "ต่อ 100 มิลลิลิตร", per_package: "ต่อบรรจุภัณฑ์", unknown: "ยังอ่านฐานปริมาณไม่ได้" };
   const BASIS_UNITS = { per_serving: "serving", per_100g: "g", per_100ml: "ml", per_package: "package", unknown: "unknown" };
   const UNIT_LABELS = { serving: "หน่วยบริโภค", g: "กรัม", ml: "มิลลิลิตร", package: "บรรจุภัณฑ์", unknown: "ยังไม่ทราบหน่วย" };
@@ -99,6 +101,57 @@
     }).join("");
     return '<h5>สัดส่วนพื้นที่อาหารที่เห็นโดยประมาณ</h5><p class="small-text muted">คิดเฉพาะรายการที่จำแนกหมู่และประเมินพื้นที่ได้ ไม่ใช่สัดส่วนน้ำหนักหรือสารอาหาร</p>' + (summary.total ? '<div class="kd-proportion-bar" role="img" aria-label="สัดส่วนพื้นที่อาหารโดยประมาณ">' + GROUP_KEYS.map((key) => '<span style="background:' + GROUPS[key].color + ';width:' + summary.percentages[key] + '%"></span>').join("") + '</div>' : '<p>ยังประเมินสัดส่วนไม่ได้ ตรวจภาพหรือกรอกส่วนที่ทราบเองได้</p>') + rows + (summary.incomplete ? '<p class="small-text muted">มีรายการที่จำแนกหรือประเมินพื้นที่ไม่ได้ จึงไม่นำมาคิดในแถบสัดส่วน</p>' : '') + '<p class="small-text muted">จำนวนส่วนใช้สำหรับบันทึกมื้ออาหารแยกจากสัดส่วนพื้นที่ ภาพอาจมองไม่เห็นน้ำมันและส่วนผสมที่ซ่อนอยู่</p>';
   }
+  function nutrientPreviewHtml(rows, headingId, note, explanation = "") {
+    const api = window.KindeeNutrition;
+    if (!api?.aggregate) return '<p class="small-text">ยังโหลดการคำนวณสารอาหารไม่ได้ ลองเปิดหน้านี้ใหม่</p>';
+    const summary = api.aggregate(rows);
+    const cards = (keys) => '<dl class="kd-ai-nutrition-values">' + keys.map((key) => {
+      const metric = summary[key], known = Number.isFinite(metric?.value);
+      return '<div class="kd-ai-nutrition-value" data-preview-nutrient="' + key + '"><dt>' + esc(NUTRIENTS[key][0]) + '</dt><dd>' + (known ? '<strong>' + metric.value.toLocaleString('th-TH', { maximumFractionDigits: 2 }) + '</strong> <span>' + esc(NUTRIENTS[key][1]) + '</span>' : '<span class="kd-ai-nutrition-unknown">ไม่มีข้อมูล</span>') + '</dd>' + (known && !metric.complete ? '<small>รวมเฉพาะ ' + metric.knownCount + '/' + metric.totalCount + ' รายการที่มีข้อมูล</small>' : '') + '</div>';
+    }).join('') + '</dl>';
+    return '<section class="kd-ai-nutrition" aria-labelledby="' + headingId + '"><h5 id="' + headingId + '">สารอาหารตามปริมาณที่ระบุ</h5><p class="kd-ai-nutrition-note">' + esc(note) + '</p>' + cards(PREVIEW_MAIN_KEYS) + '<details class="kd-ai-nutrition-extra"><summary>น้ำตาล โซเดียม และไขมันอิ่มตัว</summary>' + cards(PREVIEW_EXTRA_KEYS) + '</details>' + explanation + '<p class="small-text muted">ช่องที่ไม่มีข้อมูลยังไม่ถูกนับเป็นศูนย์ ค่านี้จะรวมในหน้าวันนี้เมื่อบันทึกมื้ออาหารแล้ว</p></section>';
+  }
+  function foodNutritionHtml(analysis, confirmed = false) {
+    const api = window.KindeeNutrition;
+    if (!api?.foodReference || !api?.scaleNutrition) return '<p class="small-text">ยังโหลดการคำนวณสารอาหารไม่ได้ ลองเปิดหน้านี้ใหม่</p>';
+    // Only exact reference matches and explicit grams are used. Visible area and
+    // the food-group portion count never establish an edible weight.
+    const rows = analysis.visibleItems.map((item) => {
+      const ref = api.foodReference(item), grams = n(item.estimatedGrams, 2000);
+      const reason = !ref ? 'ยังไม่พบชื่อที่ตรงกับฐานข้อมูล ให้ตรวจชื่ออาหาร หรือใช้ข้อมูลจากฉลาก' : grams === null ? 'กรอกน้ำหนักส่วนที่กินได้เป็นกรัม เมื่อชั่งหรือทราบน้ำหนักจริง' : '';
+      return { name: item.name || 'ยังไม่ได้ระบุชื่ออาหาร', grams, ref, reason, nutrition: reason ? {} : api.scaleNutrition(ref.nutrition, grams / 100) };
+    });
+    const references = '<ul class="kd-ai-nutrition-sources">' + rows.map((row) => '<li><strong>' + esc(row.name) + '</strong><span>' + (row.reason ? esc(row.reason) : 'ใช้ ' + row.grams.toLocaleString('th-TH', { maximumFractionDigits: 2 }) + ' กรัม เทียบกับ <a href="' + esc(row.ref.sourceUrl) + '" target="_blank" rel="noopener">' + esc(row.ref.sourceName) + '</a>') + '</span></li>').join('') + '</ul>';
+    const explanation = '<p class="small-text">คำนวณเฉพาะอาหารที่ชื่อและวิธีปรุงตรงกับข้อมูลอ้างอิง และมีน้ำหนักเป็นกรัม พื้นที่ในภาพและจำนวนส่วนไม่ใช้แทนน้ำหนัก</p>' + (rows.length ? references : '<p class="small-text">เพิ่มชื่ออาหารและน้ำหนักที่ทราบเพื่อคำนวณ</p>');
+    return nutrientPreviewHtml(rows, 'kdFoodNutritionTitle', confirmed ? 'ค่าประมาณจากน้ำหนักที่ตรวจแล้ว • พร้อมบันทึกในมื้อนี้' : 'ตัวอย่างค่าประมาณจากน้ำหนักที่กรอก • ตรวจยืนยันก่อนบันทึก', explanation);
+  }
+  function updateFoodNutrition(confirmed = false) {
+    const mount = el.aiResult?.querySelector('#kdFoodNutritionPreview');
+    if (mount && current?.kind === 'food') {
+      const expanded = mount.querySelector('details')?.open;
+      mount.innerHTML = foodNutritionHtml(current, confirmed);
+      if (expanded) mount.querySelector('details')?.setAttribute('open', '');
+    }
+  }
+  function labelNutritionHtml(label) {
+    const api = window.KindeeNutrition;
+    if (!api?.labelNutrition) return '<p class="small-text">ยังโหลดการคำนวณสารอาหารไม่ได้ ลองเปิดหน้านี้ใหม่</p>';
+    const quantity = n(label.consumed_quantity, 10000);
+    // This copied object permits a preview calculation only; it does not confirm
+    // the draft or call setLabelDraft. Missing/invalid bases stay unknown.
+    const preview = api.labelNutrition({ ...label, consumed_quantity: quantity !== null && quantity >= 0.01 ? quantity : null, user_confirmed: true });
+    const basisKnown = label.nutrition_basis !== 'unknown' && BASIS_UNITS[label.nutrition_basis] === label.consumed_unit;
+    const explanation = preview.reason ? '<p class="small-text kd-ai-nutrition-guidance">' + esc(!basisKnown ? 'เลือกฐานปริมาณให้ตรงกับฉลาก แล้วกรอกปริมาณที่กินจริงเพื่อคำนวณ' : quantity === null || quantity < 0.01 ? 'กรอกปริมาณที่กินจริงตั้งแต่ 0.01 ถึง 10,000 ' + (UNIT_LABELS[label.consumed_unit] || '') + ' เพื่อคำนวณ' : preview.reason) + '</p>' : '<p class="small-text">คำนวณสำหรับ ' + quantity.toLocaleString('th-TH', { maximumFractionDigits: 4 }) + ' ' + esc(UNIT_LABELS[label.consumed_unit]) + ' ที่กินจริง จากค่าบนฉลากแบบ ' + esc(BASES[label.nutrition_basis]) + '</p>';
+    return nutrientPreviewHtml([preview], 'kdLabelNutritionTitle', label.user_confirmed ? 'ค่าตามปริมาณที่กรอก • ตรวจยืนยันแล้ว พร้อมบันทึกในมื้อนี้' : 'ค่าตามปริมาณที่กรอก • ตรวจยืนยันก่อนบันทึก', explanation);
+  }
+  function updateLabelNutrition() {
+    const mount = el.aiResult?.querySelector('#kdLabelNutritionPreview');
+    if (mount && current?.kind === 'label') {
+      const expanded = mount.querySelector('details')?.open;
+      mount.innerHTML = labelNutritionHtml(current.label);
+      if (expanded) mount.querySelector('details')?.setAttribute('open', '');
+    }
+  }
   function readFoodInputs() {
     if (current?.kind !== "food") return;
     current.mealName = el.aiResult.querySelector('[data-food-name]')?.value.trim().slice(0, 80) || "อาหารจากภาพ";
@@ -117,6 +170,7 @@
     readFoodInputs();
     if (el.aiMeta) el.aiMeta.value = "";
     const summary = el.aiResult?.querySelector('#kdFoodSummary'); if (summary) summary.innerHTML = summaryHtml(current);
+    updateFoodNutrition();
     status("แก้ผลแล้ว กดยืนยันผลอาหารอีกครั้งก่อนบันทึก", "neutral");
   }
   function showFood(analysis, saved = false) {
@@ -126,6 +180,16 @@
     } else {
       const rows = analysis.visibleItems.map((item, index) => '<fieldset class="kd-ai-food-row" data-food-row="' + index + '"><legend>รายการ ' + (index + 1) + '</legend><label>ชื่ออาหาร<input data-item-name maxlength="80" value="' + esc(item.name) + '"></label><label>หมู่อาหาร<select data-item-group>' + Object.keys(GROUPS).map((key) => '<option value="' + key + '"' + (item.group === key ? ' selected' : '') + '>' + esc(GROUPS[key].label) + '</option>').join('') + '</select></label><label>จำนวนส่วน<input data-item-portion type="number" min="0" max="6" step="0.5" value="' + item.portion + '"></label><label>พื้นที่ในภาพ (%)<input data-item-area type="number" min="0" max="100" step="any" placeholder="ไม่ทราบ" value="' + (item.visibleAreaPercent ?? '') + '"></label><label>น้ำหนัก (กรัม ถ้าทราบ)<input data-item-grams type="number" min="0" max="2000" step="any" placeholder="ไม่ทราบ" value="' + (item.estimatedGrams ?? '') + '"></label><button class="button button-secondary kd-remove-item" type="button" data-remove-item="' + index + '">ลบรายการนี้</button></fieldset>').join('');
       el.aiResult.innerHTML = '<div class="ai-result-header"><div><p class="eyebrow">' + (saved ? 'ผลที่เคยตรวจแล้ว' : 'AI เสนอให้ตรวจ') + '</p><h4>ตรวจอาหาร 5 หมู่</h4></div><span class="ai-confidence">' + esc(CONFIDENCE[analysis.confidence]) + '</span></div><label class="kd-ai-field">ชื่อมื้ออาหาร<input data-food-name maxlength="80" value="' + esc(analysis.mealName) + '"></label><div id="kdFoodSummary" class="ai-result-section">' + summaryHtml(analysis) + '</div><p class="small-text">แก้ชื่อ หมู่ และปริมาณให้ตรงกับอาหารจริงได้ ช่องว่างหมายถึงยังไม่ทราบ</p><div class="kd-food-items">' + rows + '</div><button type="button" class="button button-secondary" id="kdAddFoodItem">เพิ่มอาหารที่ AI มองไม่เห็น</button><ul class="ai-uncertainty-list">' + analysis.uncertainties.map((message) => '<li>' + esc(message) + '</li>').join('') + '</ul><p class="ai-message-box">' + esc(analysis.childMessage) + '</p><button type="button" class="button button-primary" id="applyAiResultButton">ยืนยันผลอาหารและใช้ในมื้อนี้</button>';
+      const nutritionPreview = document.createElement('div'); nutritionPreview.id = 'kdFoodNutritionPreview';
+      nutritionPreview.innerHTML = foodNutritionHtml(analysis, saved && analysis.userConfirmed === true);
+      el.aiResult.querySelector('#kdAddFoodItem')?.after(nutritionPreview);
+      const references = window.KindeeNutritionReference?.foods || [];
+      if (references.length) {
+        const choices = document.createElement('datalist'); choices.id = 'kdKnownFoodNames';
+        choices.innerHTML = references.map((ref) => '<option value="' + esc(ref.name) + '"></option>').join('');
+        el.aiResult.appendChild(choices);
+        el.aiResult.querySelectorAll('[data-item-name]').forEach((input) => input.setAttribute('list', choices.id));
+      }
       el.aiResult.querySelectorAll('input,select').forEach((input) => input.addEventListener("input", foodChanged));
       el.aiResult.querySelectorAll('[data-remove-item]').forEach((button) => button.addEventListener("click", () => { readFoodInputs(); current.visibleItems.splice(Number(button.dataset.removeItem), 1); showFood(current); if (el.aiMeta) el.aiMeta.value = ""; }));
       el.aiResult.querySelector('#kdAddFoodItem')?.addEventListener("click", () => { readFoodInputs(); if (current.visibleItems.length >= 20) return; current.visibleItems.push({ name: "", group: "other", portion: 0, visibleAreaPercent: null, estimatedGrams: null, confidence: "low" }); showFood(current); if (el.aiMeta) el.aiMeta.value = ""; });
@@ -146,6 +210,7 @@
     for (const [id, flag] of [["flagSweetDrink", "sweetDrink"], ["flagFried", "fried"], ["flagSweetSnack", "sweetSnack"]]) if (el[id]) el[id].checked = current.flags[flag];
     const summary = totals(current);
     if (el.aiMeta) el.aiMeta.value = JSON.stringify({ schemaVersion: 3, assisted: true, userConfirmed: true, confidence: current.confidence, mealName: current.mealName, items: current.visibleItems.map((item) => item.name), groups: current.groups, visibleItems: current.visibleItems, visualProportions: summary.percentages, proportionBasis: "visible_food_area", fatStatus: current.fatStatus, dairyServings: current.dairyServings, uncertainties: current.uncertainties, analyzedAt: current.analyzedAt, model: current.model });
+    updateFoodNutrition(true);
     status("ใช้ผลที่ตรวจแล้วในมื้อนี้ กดบันทึกมื้ออาหารเพื่อเก็บรายการ", "success");
     window.dispatchEvent(new CustomEvent("kindee:food-analysis-applied", { detail: { groups: current.groups, visibleItems: current.visibleItems } }));
     window.showToast?.("ใช้ผลที่ตรวจแล้ว กดบันทึกมื้ออาหารได้เลย");
@@ -177,11 +242,15 @@
     const check = el.aiResult.querySelector('#kdLabelReviewed'); if (check) check.checked = false;
     const apply = el.aiResult.querySelector('#applyLabelResultButton'); if (apply) apply.disabled = true;
     window.KindeeApp?.setLabelDraft?.(null);
+    updateLabelNutrition();
     status("แก้ข้อมูลแล้ว ตรวจเทียบฉลากและระบุปริมาณที่กินจริงก่อนยืนยัน", "neutral");
   }
   function showLabel(label, saved = false) {
     current = { kind: "label", label };
     el.aiResult.innerHTML = '<div class="ai-result-header"><div><p class="eyebrow">' + (saved ? 'ฉลากที่บันทึกไว้' : label._meta?.inputMethod === 'manual' ? 'กรอกตามฉลากด้วยตัวเอง' : 'AI อ่านฉลากให้ตรวจ') + '</p><h4>ตรวจตัวเลขจากฉลาก</h4></div><span class="ai-confidence">' + esc(CONFIDENCE[label.overall_confidence]) + '</span></div><p>ตรวจทุกช่องเทียบกับรูปฉลาก ช่องว่างหมายถึงอ่านไม่ได้หรือไม่ระบุ และจะไม่ถูกนับเป็นศูนย์</p><div class="kd-label-grid">' + labelInput("product_name", "ชื่อสินค้า") + labelInput("brand", "ยี่ห้อ") + labelInput("serving_size_text", "ขนาดหนึ่งหน่วยบริโภคตามฉลาก") + labelInput("servings_per_container", "จำนวนหน่วยต่อบรรจุภัณฑ์", true) + '<label class="kd-ai-field">ตัวเลขในตารางนี้เป็นค่า<select data-label-field="nutrition_basis">' + Object.keys(BASES).map((key) => '<option value="' + key + '"' + (label.nutrition_basis === key ? ' selected' : '') + '>' + esc(BASES[key]) + '</option>').join('') + '</select></label></div><div class="kd-label-grid kd-nutrient-fields">' + Object.entries(NUTRIENTS).map(([key, info]) => labelInput(key, info[0], true, info[1])).join('') + '</div><div class="kd-label-amount"><label class="kd-ai-field">ปริมาณที่กินจริง <span id="kdConsumedUnit">' + esc(UNIT_LABELS[label.consumed_unit]) + '</span><input data-label-field="consumed_quantity" type="number" min="0.01" max="10000" step="any" inputmode="decimal" placeholder="กรอกปริมาณที่กินจริง" value="' + esc(label.consumed_quantity ?? '') + '"></label><p class="small-text">ใช้ปริมาณที่กินจริง ไม่ใช่ปริมาณทั้งซองโดยอัตโนมัติ ถ้ายังไม่ทราบฐานปริมาณ ระบบจะไม่คำนวณสารอาหารที่ได้รับ</p></div><details><summary>ข้อความฉลาก ส่วนประกอบ และสารก่อภูมิแพ้</summary><label class="kd-ai-field">ข้อความที่อ่านได้<textarea data-label-field="raw_text" rows="5" maxlength="5000">' + esc(label.raw_text) + '</textarea></label><label class="kd-ai-field">ส่วนประกอบที่ฉลากระบุ<textarea data-label-field="ingredients_text" rows="3" maxlength="1500">' + esc(label.ingredients_text) + '</textarea></label><label class="kd-ai-field">ข้อความสารก่อภูมิแพ้ที่ฉลากระบุ<textarea data-label-field="allergens_text" rows="3" maxlength="1500">' + esc(label.allergens_text) + '</textarea></label></details><p class="small-text muted">การอ่านฉลากอาจผิดพลาด โดยเฉพาะตัวเลขเล็กและภาพสะท้อน อย่าใช้ผล OCR ยืนยันว่าอาหารปลอดสารก่อภูมิแพ้</p><label class="checkbox-label kd-label-check"><input id="kdLabelReviewed" type="checkbox">ฉันตรวจเทียบฉลากและปริมาณที่กินจริงแล้ว</label><button type="button" class="button button-primary" id="applyLabelResultButton" disabled>ยืนยันฉลากและใช้ในมื้อนี้</button>';
+    const nutritionPreview = document.createElement('div'); nutritionPreview.id = 'kdLabelNutritionPreview';
+    nutritionPreview.innerHTML = labelNutritionHtml(label);
+    el.aiResult.querySelector('.kd-label-amount')?.after(nutritionPreview);
     el.aiResult.querySelectorAll('[data-label-field]').forEach((input) => input.addEventListener("input", labelChanged));
     el.aiResult.querySelector('#kdLabelReviewed')?.addEventListener("change", (event) => { el.aiResult.querySelector('#applyLabelResultButton').disabled = !event.target.checked; });
     el.aiResult.querySelector('#applyLabelResultButton')?.addEventListener("click", applyLabel);
@@ -198,6 +267,7 @@
     if (el.mealName) el.mealName.value = draft.product_name;
     if (el.aiMeta) el.aiMeta.value = "";
     window.KindeeApp?.setLabelDraft?.(draft);
+    updateLabelNutrition();
     status(draft.nutrition_basis === "unknown" ? "ยืนยันฉลากแล้ว แต่ยังคำนวณสารอาหารที่กินไม่ได้เพราะไม่ทราบฐานปริมาณ" : "ใช้ข้อมูลฉลากที่ตรวจแล้ว กดบันทึกมื้ออาหารเพื่อเก็บรายการ", "success");
     window.showToast?.("ยืนยันฉลากแล้ว กดบันทึกมื้ออาหารได้เลย");
   }
@@ -228,12 +298,13 @@
     cancel(); lastPhoto = photo();
     if (!detail?.assisted) { clear({ clearMeta: false, clearDraft: false }); return; }
     const items = Array.isArray(detail.visibleItems) ? detail.visibleItems.map((i) => ({ name: String(i.name || "อาหาร"), group: GROUPS[i.group] ? i.group : "other", portion: half(i.portion), visibleAreaPercent: n(i.visibleAreaPercent, 100), estimatedGrams: n(i.estimatedGrams, 2000), confidence: CONFIDENCE[i.confidence] ? i.confidence : "low" })) : GROUP_KEYS.filter((key) => detail.groups?.[key] > 0).map((key) => ({ name: GROUPS[key].short, group: key, portion: half(detail.groups[key]), visibleAreaPercent: null, estimatedGrams: null, confidence: "low" }));
-    showFood({ kind: "food", isFood: true, mealName: String(detail.mealName || el.mealName?.value || "อาหารจากภาพ"), visibleItems: items, groups: detail.groups || {}, dairyServings: half(detail.dairyServings), flags: { sweetDrink: !!el.flagSweetDrink?.checked, fried: !!el.flagFried?.checked, sweetSnack: !!el.flagSweetSnack?.checked }, confidence: CONFIDENCE[detail.confidence] ? detail.confidence : "low", uncertainties: detail.uncertainties || ["ผลที่บันทึกไว้ ควรตรวจเทียบกับภาพอีกครั้ง"], fatStatus: detail.fatStatus === "visible" ? "visible" : "uncertain", childMessage: "ตรวจและแก้ไขรายการที่บันทึกไว้ได้", model: String(detail.model || ""), analyzedAt: String(detail.analyzedAt || "") }, true);
+    showFood({ kind: "food", isFood: true, userConfirmed: detail.userConfirmed === true, mealName: String(detail.mealName || el.mealName?.value || "อาหารจากภาพ"), visibleItems: items, groups: detail.groups || {}, dairyServings: half(detail.dairyServings), flags: { sweetDrink: !!el.flagSweetDrink?.checked, fried: !!el.flagFried?.checked, sweetSnack: !!el.flagSweetSnack?.checked }, confidence: CONFIDENCE[detail.confidence] ? detail.confidence : "low", uncertainties: detail.uncertainties || ["ผลที่บันทึกไว้ ควรตรวจเทียบกับภาพอีกครั้ง"], fatStatus: detail.fatStatus === "visible" ? "visible" : "uncertain", childMessage: "ตรวจและแก้ไขรายการที่บันทึกไว้ได้", model: String(detail.model || ""), analyzedAt: String(detail.analyzedAt || "") }, true);
   }
   function initStyles() {
     if (document.getElementById("kindeeAiReviewStyles")) return;
     const style = document.createElement("style"); style.id = "kindeeAiReviewStyles";
     style.textContent = '.kd-ai-field{display:flex;flex-direction:column;gap:.35rem;font-weight:600}.kd-ai-field input,.kd-ai-field select,.kd-ai-field textarea,.kd-ai-food-row input,.kd-ai-food-row select{width:100%;min-height:44px;border:1px solid #cbded5;border-radius:10px;padding:.6rem;background:#fff;color:#163b32;font:inherit;box-sizing:border-box}.kd-label-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}.kd-label-amount{background:#eaf7f1;padding:1rem;border-radius:14px;margin:1rem 0}.kd-label-check{display:flex;align-items:flex-start;gap:.6rem;margin:1rem 0}.kd-label-check input{width:22px;height:22px;flex-shrink:0}.kd-ai-food-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;border:1px solid #d6e5de;border-radius:12px;padding:.8rem;margin:.8rem 0}.kd-ai-food-row label{display:flex;flex-direction:column;gap:.3rem;font-size:.9rem}.kd-ai-food-row legend{font-weight:700;padding:0 .35rem}.kd-remove-item{align-self:end;min-height:44px}.kd-group-summary{display:grid;grid-template-columns:12px 1fr auto;align-items:center;gap:.6rem;margin:.6rem 0}.kd-group-summary strong{font-size:.9rem;text-align:right}.kd-dot{height:12px;width:12px;border-radius:50%}.kd-proportion-bar{display:flex;overflow:hidden;height:24px;border-radius:14px;background:#e1ebe5;margin:1rem 0}.kd-proportion-bar span{height:100%}#aiResult details{margin:1rem 0}#aiResult summary{cursor:pointer;min-height:44px;font-weight:700}#aiResult textarea{white-space:pre-wrap}#aiResult .button{white-space:normal} @media(max-width:520px){.kd-label-grid{grid-template-columns:1fr}.kd-ai-food-row{grid-template-columns:1fr}.kd-group-summary{grid-template-columns:12px 1fr}.kd-group-summary strong{grid-column:2;text-align:left}.kd-ai-food-row label{font-size:1rem}}';
+    style.textContent += '.kd-ai-nutrition{margin:1rem 0;padding:1rem;border:1px solid #bcded0;border-radius:14px;background:#f2faf6;color:#163b32}.kd-ai-nutrition h5{margin:0 0 .4rem;font-size:1.1rem}.kd-ai-nutrition-note{margin:.35rem 0 1rem;font-size:.9rem}.kd-ai-nutrition-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin:0}.kd-ai-nutrition-value{min-width:0;padding:.7rem;background:#fff;border:1px solid #dbece3;border-radius:10px;overflow-wrap:anywhere}.kd-ai-nutrition-value dt{font-size:.88rem;font-weight:600}.kd-ai-nutrition-value dd{margin:.3rem 0 0;font-size:.85rem}.kd-ai-nutrition-value dd strong{font-size:1.3rem}.kd-ai-nutrition-value small{display:block;margin-top:.3rem;font-size:.75rem;color:#536d62}.kd-ai-nutrition-unknown{color:#536d62}.kd-ai-nutrition-sources{padding-left:1.2rem;font-size:.85rem}.kd-ai-nutrition-sources li{margin:.6rem 0;overflow-wrap:anywhere}.kd-ai-nutrition-sources li span{display:block;margin-top:.2rem}.kd-ai-nutrition-sources a{color:#12664d;text-decoration:underline}.kd-ai-nutrition-guidance{font-weight:600}@media(max-width:520px){.kd-ai-nutrition-values{grid-template-columns:repeat(2,minmax(0,1fr))}.kd-ai-nutrition>.kd-ai-nutrition-values>div:first-child{grid-column:1/-1}}';
     document.head.appendChild(style);
   }
   if (!el.analyzePhotoButton || !el.photoPreview || !el.aiResult) return;

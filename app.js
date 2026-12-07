@@ -460,10 +460,24 @@ function readAiMetadataFromForm() {
   }
 }
 
+function isRecognizableLegacyLabel(label) {
+  if (!label || typeof label !== "object" || Array.isArray(label)) return false;
+  // A generic label/caption is not an OCR record. Keep only recognizable fields.
+  return LABEL_NUTRIENTS.some((key) => Object.hasOwn(label, key))
+    || ["raw_text", "serving_size_text", "ingredients_text", "allergens_text"].some((key) => typeof label[key] === "string" && label[key].trim())
+    || (Object.hasOwn(label, "nutrition_basis") && typeof label.product_name === "string" && Boolean(label.product_name.trim()));
+}
+
 function normalizeEntry(entry) {
   if (!entry || typeof entry !== "object") return null;
   const isCurrent = Number(entry.schemaVersion) >= 2 || Object.hasOwn(entry, "dairyPortions") || (entry.groups && Object.hasOwn(entry.groups, "fat") && !Object.hasOwn(entry.groups, "dairy"));
-  const mode = ["food", "label", "manual"].includes(entry.mode || entry.source) ? (entry.mode || entry.source) : "food";
+  const validModes = ["food", "label", "manual"];
+  const explicitMode = validModes.includes(entry.mode) ? entry.mode : validModes.includes(entry.source) ? entry.source : null;
+  const inferredLabel = !explicitMode && isRecognizableLegacyLabel(entry.label);
+  const mode = explicitMode || (inferredLabel ? "label" : "food");
+  const label = mode === "label" ? normalizeLabel(entry.label) : null;
+  // Recovered records need review; migration must not authorize nutrient totals.
+  if (inferredLabel && label) label.user_confirmed = false;
   const groups = mode === "label" ? normalizeFoodGroups({}, true) : normalizeFoodGroups(entry.groups, isCurrent);
 
   return {
@@ -473,7 +487,7 @@ function normalizeEntry(entry) {
     groups,
     dairyPortions: mode === "label" ? 0 : Math.min(groups.protein, roundHalf(clampNumber(isCurrent ? entry.dairyPortions : entry.groups?.dairy, 0, 6, 0))),
     fatStatus: ["visible", "uncertain", "user_confirmed"].includes(entry.fatStatus) ? entry.fatStatus : "uncertain",
-    label: mode === "label" ? normalizeLabel(entry.label) : null,
+    label,
     manualItems: mode === "manual" ? normalizeManualItems(entry.manualItems) : [],
     flags: {
       sweetDrink: Boolean(entry.flags?.sweetDrink),
@@ -1130,7 +1144,7 @@ function removeCurrentPhoto() {
 
 window.KindeeApp = Object.freeze({ setPhotoFile, getPhotoForAnalysis: () => state.analysisPhoto || state.currentPhoto,
   setLabelDraft, getLabelDraft, setManualItems, getManualItems, getSnapshot, updateProfile, updateGoals,
-  removeCurrentPhoto, setDairyPortions });
+  removeCurrentPhoto, setDairyPortions, editEntry });
 
 function saveMeal(event) {
   event.preventDefault();
@@ -1644,8 +1658,10 @@ function askConfirm(title, message) {
 }
 
 function invalidateAiForManualPortions() {
+  const hadAiReview = Boolean(elements.aiMeta?.value || window.KindeeAI?.hasPendingFoodReview?.());
   if (elements.aiMeta) elements.aiMeta.value = "";
   window.dispatchEvent(new CustomEvent("kindee:ai-reset", { detail: { reason: "manual-portions" } }));
+  if (hadAiReview) showToast("เปลี่ยนจำนวนส่วนแล้ว ผล AI และน้ำหนักเดิมถูกล้าง กรุณาตรวจอาหารและน้ำหนักอีกครั้งก่อนคำนวณสารอาหาร");
 }
 
 function bindEvents() {

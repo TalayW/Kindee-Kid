@@ -7,7 +7,7 @@
     "test": "node --test tests/*.test.cjs",
     "check": "node scripts/check.cjs",
     "build:standalone": "python build_standalone.py",
-    "test:browser": "node tests/camera.browser.cjs && node tests/integration.browser.cjs && node tests/offline.browser.cjs"
+    "test:browser": "node tests/camera.browser.cjs && node tests/integration.browser.cjs && node tests/offline.browser.cjs && node tests/nutrition-ui.browser.cjs"
   },
   "engines": {
     "node": "22.x"
